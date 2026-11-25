@@ -97,6 +97,12 @@ export class CreateEmployeeDto {
   @IsBoolean()
   IsExpatriate?: boolean;
 
+  // Cadre : exclu du calcul des heures supplementaires et de l'export paie
+  // (module Temps). Voir Employee.IsCadre (schema.prisma).
+  @IsOptional()
+  @IsBoolean()
+  IsCadre?: boolean;
+
   // Validateur direct (retour client, 08/09) — voir Employee.DirectValidatorId
   // (schema.prisma). Absent/null = pool par entite (comportement par defaut).
   @IsOptional()
