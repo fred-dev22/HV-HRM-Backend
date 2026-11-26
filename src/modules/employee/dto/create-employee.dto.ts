@@ -103,6 +103,11 @@ export class CreateEmployeeDto {
   @IsBoolean()
   IsCadre?: boolean;
 
+  // Site de travail (module Temps) ; null : aucun. Voir TimeSite (schema.prisma).
+  @IsOptional()
+  @IsUUID()
+  TimeSiteId?: string | null;
+
   // Validateur direct (retour client, 08/09) — voir Employee.DirectValidatorId
   // (schema.prisma). Absent/null = pool par entite (comportement par defaut).
   @IsOptional()
