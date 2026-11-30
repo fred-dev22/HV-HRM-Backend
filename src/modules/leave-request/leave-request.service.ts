@@ -346,12 +346,13 @@ export class LeaveRequestService {
       await this.collectAncestorUnitIds(organizationUnitId),
     );
 
-    const isWorkingDay = (date: Date): boolean => {
-      const dayConfig = calendar.workDays.find(
-        (d) => d.DayOfWeek === DAY_KEYS[date.getDay()],
-      );
-      return !!dayConfig?.IsEnabled && !isHoliday(date);
-    };
+    // Jour travaille selon la semaine, feries non pris en compte.
+    const isWeeklyWorkDay = (date: Date): boolean =>
+      !!calendar.workDays.find((d) => d.DayOfWeek === DAY_KEYS[date.getDay()])
+        ?.IsEnabled;
+
+    const isWorkingDay = (date: Date): boolean =>
+      isWeeklyWorkDay(date) && !isHoliday(date);
 
     const isHoliday = (date: Date): boolean => {
       const mm = String(date.getMonth() + 1).padStart(2, '0');
@@ -378,12 +379,29 @@ export class LeaveRequestService {
       });
     };
 
+    // Jours non travailles (hors feries) qui suivent `friday`, et jour de la
+    // reprise.
+    const weekendAfter = (friday: Date): { days: number; resume: Date } => {
+      let days = 0;
+      const cursor = new Date(friday);
+      cursor.setDate(cursor.getDate() + 1);
+      while (!isWorkingDay(cursor)) {
+        if (!isHoliday(cursor)) days++;
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      return { days, resume: cursor };
+    };
+
     let count = 0;
+    // Vrai quand le dernier jour travaille rencontre est pleinement absent et
+    // que le week-end qui le suit n'a pas encore ete compte.
+    let absenceRunning = false;
     const cur = new Date(startDate);
     while (cur <= endDate) {
       if (isWorkingDay(cur)) {
         const fullyAbsent = isFullyAbsent(cur);
         count += fullyAbsent ? 1 : 0.5;
+        absenceRunning = fullyAbsent;
 
         // Regime "local" (voir Employee.IsExpatriate) : un vendredi
         // PLEINEMENT absent avale le week-end qui suit dans le decompte,
@@ -398,12 +416,22 @@ export class LeaveRequestService {
         // non-travailles par le calendrier hebdomadaire le sont, meme si le
         // curseur doit quand meme le traverser pour atteindre la reprise.
         if (!isExpatriate && cur.getDay() === 5 && fullyAbsent) {
-          const cursor = new Date(cur);
-          cursor.setDate(cursor.getDate() + 1);
-          while (!isWorkingDay(cursor)) {
-            if (!isHoliday(cursor)) count++;
-            cursor.setDate(cursor.getDate() + 1);
-          }
+          count += weekendAfter(cur).days;
+          absenceRunning = false;
+        }
+      } else if (
+        !isExpatriate &&
+        absenceRunning &&
+        cur.getDay() === 5 &&
+        isWeeklyWorkDay(cur)
+      ) {
+        // Vendredi ferie qui coupe un conge (retour client du 30/11) : le
+        // week-end est compte comme apres un vendredi pris, si le conge se
+        // poursuit apres lui. Un conge qui s'arrete avant ne le compte pas.
+        const { days, resume } = weekendAfter(cur);
+        if (resume <= endDate) {
+          count += days;
+          absenceRunning = false;
         }
       }
       cur.setDate(cur.getDate() + 1);
