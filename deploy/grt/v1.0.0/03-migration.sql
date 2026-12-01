@@ -15,7 +15,8 @@
 --  10) Alerte heures supplementaires : table TimeOvertimeAlert, seuils d'alerte et legal a 20 h.
 --  11) Calendriers : suppression de la contrainte d'unicite qui empechait tout calendrier propre
 --      a un employe ; libelle du reglage de pause (sa valeur n'est pas modifiee).
---  12) Chaine de validateurs de conge par employe : table EmployeeValidatorLevel (niveaux N+2 a N+4).
+--  12) Chaine de validateurs de conge par employe : table EmployeeValidatorLevel (niveaux N+2 a N+4) ;
+--      le compte systeme est retire des validateurs (il n'est validateur de personne).
 -- Chaque partie est transactionnelle et rejouable. Rejouer le fichier remet les reglages des parties
 -- 4, 6 et 10 a leur valeur ci-dessous, meme s'ils ont ete changes depuis dans l'application.
 -- Donnees : reglages du temps de travail et, s'il n'existe aucun site, les trois sites du client. Aucun solde, employe ou type de conge n'est touche.
@@ -523,6 +524,21 @@ IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE [name] = N'EmployeeValidator
 
 IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE [name] = N'EmployeeValidatorLevel_ValidatorEmployeeId_fkey')
     ALTER TABLE [dbo].[EmployeeValidatorLevel] ADD CONSTRAINT [EmployeeValidatorLevel_ValidatorEmployeeId_fkey] FOREIGN KEY ([ValidatorEmployeeId]) REFERENCES [dbo].[Employee]([Id]) ON DELETE NO ACTION ON UPDATE NO ACTION;
+
+-- Le compte systeme (administrateur d'amorcage) n'est validateur de personne : on le retire des
+-- fiches ou il avait ete choisi (validateur direct, intérimaire, niveaux N+2 a N+4). Les employes
+-- concernes n'ont plus de validateur : leurs demandes sont bloquees tant qu'on ne leur en choisit pas.
+UPDATE e SET e.[DirectValidatorId] = NULL
+FROM [dbo].[Employee] e JOIN [dbo].[Employee] s ON s.[Id] = e.[DirectValidatorId]
+WHERE s.[IsSystem] = 1;
+
+UPDATE e SET e.[ValidatorInterimId] = NULL
+FROM [dbo].[Employee] e JOIN [dbo].[Employee] s ON s.[Id] = e.[ValidatorInterimId]
+WHERE s.[IsSystem] = 1;
+
+DELETE l
+FROM [dbo].[EmployeeValidatorLevel] l JOIN [dbo].[Employee] s ON s.[Id] = l.[ValidatorEmployeeId]
+WHERE s.[IsSystem] = 1;
 
 COMMIT TRAN;
 PRINT N'Script (chaine de validateurs par employe) applique.';
