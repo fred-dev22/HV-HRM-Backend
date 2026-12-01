@@ -1,3 +1,4 @@
+import { collaboratorScope } from '../../../common/utils/team-scope.util';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CalendarService } from '../../calendar/calendar.service';
@@ -876,15 +877,17 @@ export class TimeCalculationService {
   }
 
   // Feuille de temps d'un employe : une ligne par jour de la periode.
-  // Employes de l'equipe d'un validateur : ceux dont il est le validateur direct
-  // et ceux des entites qu'il dirige.
+  // Employes de l'equipe d'un validateur : meme regle que l'ecran Membres et le planning
+  // (team-scope.util.ts) : entites qu'il dirige, pools de conges dont il est membre,
+  // employes dont il est validateur direct (N+1) ou de niveau N+2 a N+4.
   async teamEmployeeIds(managerId: string): Promise<string[]> {
+    const { or } = await collaboratorScope(this.prisma, managerId);
     const rows = await this.prisma.employee.findMany({
       where: {
         IsDeleted: false,
         IsSystem: false,
         Id: { not: managerId },
-        OR: [{ DirectValidatorId: managerId }, { organizationUnit: { ManagerId: managerId } }],
+        OR: or,
       },
       select: { Id: true },
     });
