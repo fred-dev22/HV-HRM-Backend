@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { assertNoSystemAccount } from '../../common/utils/system-account.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateApprovalPoolMemberDto } from './dto/create-approval-pool-member.dto';
 import { UpdateApprovalPoolMemberDto } from './dto/update-approval-pool-member.dto';
@@ -7,7 +8,8 @@ import { UpdateApprovalPoolMemberDto } from './dto/update-approval-pool-member.d
 export class ApprovalPoolMemberService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(dto: CreateApprovalPoolMemberDto, createdBy: string) {
+  async create(dto: CreateApprovalPoolMemberDto, createdBy: string) {
+    await assertNoSystemAccount(this.prisma, [dto.EmployeeId, dto.InterimEmployeeId]);
     return this.prisma.approvalPoolMember.create({ data: { ...dto, CreatedBy: createdBy } });
   }
 
@@ -25,6 +27,7 @@ export class ApprovalPoolMemberService {
 
   async update(id: string, dto: UpdateApprovalPoolMemberDto) {
     await this.findOne(id);
+    await assertNoSystemAccount(this.prisma, [dto.EmployeeId, dto.InterimEmployeeId]);
     return this.prisma.approvalPoolMember.update({ where: { Id: id }, data: dto });
   }
 

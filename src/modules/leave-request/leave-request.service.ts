@@ -1341,6 +1341,12 @@ export class LeaveRequestService {
     requesterEmployeeId: string,
   ) {
     const chain = await directValidatorChainSpecs(this.prisma, leaveRequest.EmployeeId);
+    // Sans validateur utilisable (aucun, ou seulement le compte systeme, jamais valide) la demande
+    // est bloquee, jamais approuvee automatiquement : l'auto-approbation ne vaut que quand le
+    // beneficiaire est lui-meme au sommet de sa chaine.
+    if (chain.length === 0) {
+      throw new NotFoundException("Aucun validateur direct n'est configuré pour cet employé : contactez le RH");
+    }
     const beneficiaryOwnLevel = Math.max(
       0,
       ...chain.filter((m) => m.EmployeeId === leaveRequest.EmployeeId).map((m) => m.StepOrder),
