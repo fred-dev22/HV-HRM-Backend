@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { parseListQuery } from '../../common/utils/list-query.util';
@@ -13,6 +14,7 @@ import { EmployeeService } from './employee.service';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { AssignDirectValidatorDto } from './dto/assign-direct-validator.dto';
+import { SetValidatorChainDto } from './dto/set-validator-chain.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { CurrentPermissions } from '../../common/decorators/current-permissions.decorator';
@@ -51,6 +53,32 @@ export class EmployeeController {
       { DirectValidatorId: dto.DirectValidatorId },
       employeeId,
     );
+  }
+
+  // Chaines de validation de tous les employes (ou d'une entite), pour l'ecran des
+  // pools : { idEmploye: [N+1, N+2...] }, seuls ceux qui ont au moins un validateur.
+  // Doit rester avant ':id'.
+  @Get('validator-chains')
+  @RequirePermission('EMPLOYE_VOIR_TOUT')
+  getValidatorChains(@Query('entity') entity?: string) {
+    return this.service.getValidatorChains(entity);
+  }
+
+  // Chaine de validation des conges portee par la fiche (N+1 a N+4).
+  @Get(':id/validator-chain')
+  @RequirePermission('EMPLOYE_VOIR_TOUT')
+  getValidatorChain(@Param('id') id: string) {
+    return this.service.getValidatorChain(id);
+  }
+
+  @Put(':id/validator-chain')
+  @RequirePermission('EMPLOYE_MODIFIER')
+  setValidatorChain(
+    @Param('id') id: string,
+    @Body() dto: SetValidatorChainDto,
+    @CurrentUser('employeeId') employeeId: string,
+  ) {
+    return this.service.setValidatorChain(id, dto.ValidatorIds, employeeId);
   }
 
   // Liste paginee, filtree et triee cote serveur (ecran Employes).
