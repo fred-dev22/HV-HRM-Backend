@@ -34,7 +34,7 @@ describe('LeaveRequestService : chaine de validateurs directs', () => {
     const prisma = {
       employee: {
         findUnique: jest.fn().mockResolvedValue({ DirectValidatorId: chain[0] ?? null, validatorLevels: levels }),
-        findMany: jest.fn().mockResolvedValue(chain.map((id) => ({ Id: id, ValidatorInterimId: interim[id] ?? null }))),
+        findMany: jest.fn().mockResolvedValue(chain.map((id) => ({ Id: id, ValidatorInterimId: interim[id] ?? null, IsSystem: id === 'sys' }))),
       },
       approvalDecision: { findFirst: jest.fn(), update: jest.fn() },
       $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
@@ -59,6 +59,19 @@ describe('LeaveRequestService : chaine de validateurs directs', () => {
       data: expect.objectContaining({ DirectValidatorEmployeeId: 'v1', ValidatedByEmployeeId: 'v1', StepOrder: 1, Decision: 'Pending' }),
     });
     expect(notifier.notifySubmitted).toHaveBeenCalledWith({}, 'v1', expect.any(String), []);
+  });
+
+  it('le compte systeme n est jamais validateur : la chaine s arrete avant lui', async () => {
+    const { service, tx } = build(['v1', 'sys', 'v3']);
+    await (service as any).routeToDirectValidator(request(), 'sender');
+    expect(tx.approvalDecision.create).toHaveBeenCalledWith({ data: expect.objectContaining({ DirectValidatorEmployeeId: 'v1', StepOrder: 1 }) });
+  });
+
+  it('seul le compte systeme comme validateur : la demande est bloquee, pas approuvee', async () => {
+    const { service, tx, balance } = build(['sys']);
+    await expect((service as any).routeToDirectValidator(request(), 'sender')).rejects.toThrow(/Aucun validateur direct/);
+    expect(tx.leaveRequest.update).not.toHaveBeenCalled();
+    expect(balance.adjustBalance).not.toHaveBeenCalled();
   });
 
   it('un seul validateur : comportement inchange, un seul niveau', async () => {

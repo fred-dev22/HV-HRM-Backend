@@ -15,6 +15,7 @@ import { LeaveTransactionService } from '../leave-transaction/leave-transaction.
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { bulkImport } from '../../common/utils/bulk-import.util';
 import { buildValidatorChain } from '../../common/utils/approver-resolution.util';
+import { SYSTEM_VALIDATOR_MESSAGE } from '../../common/utils/system-account.util';
 import { collaboratorScope } from '../../common/utils/team-scope.util';
 
 type TxClient = Prisma.TransactionClient | PrismaService;
@@ -114,6 +115,7 @@ export class EmployeeService {
       where: { Id: directValidatorId },
       select: {
         IsDeleted: true,
+        IsSystem: true,
         user: {
           select: {
             IsActive: true,
@@ -126,6 +128,9 @@ export class EmployeeService {
     });
     if (!validator || validator.IsDeleted) {
       throw new NotFoundException(`Employé ${directValidatorId} introuvable`);
+    }
+    if (validator.IsSystem) {
+      throw new BadRequestException(SYSTEM_VALIDATOR_MESSAGE);
     }
     if (!validator.user || !validator.user.IsActive) {
       throw new BadRequestException(
@@ -144,7 +149,7 @@ export class EmployeeService {
 
   // Chaine de validation de conge de la fiche, dans l'ordre : N+1 (DirectValidatorId)
   // puis N+2 a N+4 (EmployeeValidatorLevel). Liste vide = aucun validateur.
-  async getValidatorChain(employeeId: string): Promise<{ ValidatorIds: string[] }> {
+  async getValidatorChain(employeeId: string): Promise<{ ValidatorIds: string[]; Names: Record<string, string> }> {
     const employee = await this.prisma.employee.findUnique({
       where: { Id: employeeId },
       select: {
@@ -156,10 +161,32 @@ export class EmployeeService {
     if (!employee || employee.IsDeleted) {
       throw new NotFoundException(`Employé ${employeeId} introuvable`);
     }
-    return { ValidatorIds: buildValidatorChain(employee.DirectValidatorId, employee.validatorLevels) };
+    const { ids: ValidatorIds, names: Names } = await this.withoutSystemValidators(
+      buildValidatorChain(employee.DirectValidatorId, employee.validatorLevels),
+    );
+    return { ValidatorIds, Names };
   }
 
-  async getValidatorChains(organizationUnitId?: string): Promise<Record<string, string[]>> {
+  // Chaine sans compte systeme : elle s'arrete au premier compte systeme rencontre (donnee
+  // ancienne), qui n'est jamais renvoye ni nomme. Renvoie aussi le nom de chaque validateur.
+  private async withoutSystemValidators(ids: string[]): Promise<{ ids: string[]; names: Record<string, string> }> {
+    if (ids.length === 0) return { ids: [], names: {} };
+    const rows = await this.prisma.employee.findMany({
+      where: { Id: { in: [...new Set(ids)] } },
+      select: { Id: true, FullName: true, IsSystem: true },
+    });
+    const byId = new Map(rows.map((r) => [r.Id, r]));
+    const kept: string[] = [];
+    for (const id of ids) {
+      if (!byId.has(id) || byId.get(id)!.IsSystem) break;
+      kept.push(id);
+    }
+    return { ids: kept, names: Object.fromEntries(kept.map((id) => [id, byId.get(id)!.FullName])) };
+  }
+
+  async getValidatorChains(
+    organizationUnitId?: string,
+  ): Promise<{ chains: Record<string, string[]>; names: Record<string, string> }> {
     const rows = await this.prisma.employee.findMany({
       where: {
         IsDeleted: false,
@@ -173,7 +200,15 @@ export class EmployeeService {
         validatorLevels: { select: { StepOrder: true, ValidatorEmployeeId: true } },
       },
     });
-    return Object.fromEntries(rows.map((r) => [r.Id, buildValidatorChain(r.DirectValidatorId, r.validatorLevels)]));
+    const raw = rows.map((r) => buildValidatorChain(r.DirectValidatorId, r.validatorLevels));
+    const { names } = await this.withoutSystemValidators(raw.flat());
+    const chains: Record<string, string[]> = {};
+    rows.forEach((r, i) => {
+      // Chaque chaine est coupee a son premier compte systeme (aucun nom connu = a ecarter).
+      const cut = raw[i]!.findIndex((id) => !names[id]);
+      chains[r.Id] = cut === -1 ? raw[i]! : raw[i]!.slice(0, cut);
+    });
+    return { chains, names };
   }
 
   // Remplace toute la chaine. Chaque validateur doit pouvoir traiter la file

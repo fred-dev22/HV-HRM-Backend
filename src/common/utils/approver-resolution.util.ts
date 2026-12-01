@@ -92,10 +92,17 @@ export async function directValidatorChainSpecs(
   if (ids.length === 0) return [];
   const validators = await prisma.employee.findMany({
     where: { Id: { in: ids } },
-    select: { Id: true, ValidatorInterimId: true },
+    select: { Id: true, ValidatorInterimId: true, IsSystem: true },
   });
   const interimOf = new Map(validators.map((v) => [v.Id, v.ValidatorInterimId]));
-  return ids.map((id, i) => ({ StepOrder: i + 1, EmployeeId: id, InterimEmployeeId: interimOf.get(id) ?? null }));
+  // Le compte systeme n'est jamais validateur (donnee ancienne) : la chaine s'arrete avant lui.
+  const systemIds = new Set(validators.filter((v) => v.IsSystem).map((v) => v.Id));
+  const firstSystem = ids.findIndex((id) => systemIds.has(id));
+  return (firstSystem === -1 ? ids : ids.slice(0, firstSystem)).map((id, i) => ({
+    StepOrder: i + 1,
+    EmployeeId: id,
+    InterimEmployeeId: interimOf.get(id) ?? null,
+  }));
 }
 
 // Le validateur est-il en conge approuve a cette date ? Sert a decider si son

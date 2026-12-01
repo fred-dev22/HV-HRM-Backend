@@ -4,7 +4,7 @@
 -- table. A executer APRES 01 a 06, une seule fois, avant de demarrer le backend.
 -- Rejouable sans effet : chaque ajout est conditionnel. Une seule transaction.
 --
--- Aucune donnee a reprendre : un employe qui n'avait qu'un validateur direct garde sa
+-- Aucune donnee a reprendre (hors retrait du compte systeme des validateurs, voir la fin) : un employe qui n'avait qu'un validateur direct garde sa
 -- chaine d'un niveau, et ses demandes continuent de passer par ce seul validateur.
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
@@ -34,6 +34,21 @@ IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE [name] = N'EmployeeValidator
 
 IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE [name] = N'EmployeeValidatorLevel_ValidatorEmployeeId_fkey')
     ALTER TABLE [dbo].[EmployeeValidatorLevel] ADD CONSTRAINT [EmployeeValidatorLevel_ValidatorEmployeeId_fkey] FOREIGN KEY ([ValidatorEmployeeId]) REFERENCES [dbo].[Employee]([Id]) ON DELETE NO ACTION ON UPDATE NO ACTION;
+
+-- Le compte systeme (administrateur d'amorcage) n'est validateur de personne : on le retire des
+-- fiches ou il avait ete choisi (validateur direct, intérimaire, niveaux N+2 a N+4). Les employes
+-- concernes n'ont plus de validateur : leurs demandes sont bloquees tant qu'on ne leur en choisit pas.
+UPDATE e SET e.[DirectValidatorId] = NULL
+FROM [dbo].[Employee] e JOIN [dbo].[Employee] s ON s.[Id] = e.[DirectValidatorId]
+WHERE s.[IsSystem] = 1;
+
+UPDATE e SET e.[ValidatorInterimId] = NULL
+FROM [dbo].[Employee] e JOIN [dbo].[Employee] s ON s.[Id] = e.[ValidatorInterimId]
+WHERE s.[IsSystem] = 1;
+
+DELETE l
+FROM [dbo].[EmployeeValidatorLevel] l JOIN [dbo].[Employee] s ON s.[Id] = l.[ValidatorEmployeeId]
+WHERE s.[IsSystem] = 1;
 
 COMMIT TRAN;
 PRINT N'Script (chaine de validateurs par employe) applique.';
