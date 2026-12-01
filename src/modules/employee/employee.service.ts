@@ -15,6 +15,7 @@ import { LeaveTransactionService } from '../leave-transaction/leave-transaction.
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { bulkImport } from '../../common/utils/bulk-import.util';
 import { buildValidatorChain } from '../../common/utils/approver-resolution.util';
+import { collaboratorScope } from '../../common/utils/team-scope.util';
 
 type TxClient = Prisma.TransactionClient | PrismaService;
 
@@ -435,36 +436,15 @@ export class EmployeeService {
   // membre du pool d'approbation de leur entite. `Links` dit pourquoi chacun
   // figure dans la liste : 'Entite', 'Direct', 'Pool' (un ou plusieurs).
   async findCollaborators(managerEmployeeId: string) {
-    const managed = await this.prisma.organizationUnit.findMany({
-      where: { ManagerId: managerEmployeeId, IsDeleted: false },
-      select: { Id: true },
-    });
-    const managedIds = managed.map((u) => u.Id);
-
-    // Pool d'approbation : un pool de conges ne compte que si l'entite est en
-    // mode 'Pool' (en mode validateur direct il est ignore pour les conges).
-    const pools = await this.prisma.approvalPool.findMany({
-      where: {
-        IsActive: true,
-        members: { some: { EmployeeId: managerEmployeeId } },
-        NOT: { ObjectType: 'Leave', organizationUnit: { LeaveApprovalMode: 'DirectValidator' } },
-      },
-      select: { OrganizationUnitId: true },
-    });
-    const poolIds = [...new Set(pools.map((p) => p.OrganizationUnitId))];
+    // Meme regle que le planning de l'equipe et le module Temps (voir team-scope.util.ts).
+    const { managedIds, poolIds, or } = await collaboratorScope(this.prisma, managerEmployeeId);
 
     const rows = await this.prisma.employee.findMany({
       where: {
         IsSystem: false,
         IsDeleted: false,
         Id: { not: managerEmployeeId },
-        OR: [
-          ...(managedIds.length > 0 ? [{ OrganizationUnitId: { in: managedIds } }] : []),
-          ...(poolIds.length > 0 ? [{ OrganizationUnitId: { in: poolIds } }] : []),
-          { DirectValidatorId: managerEmployeeId },
-          // Niveaux N+2 a N+4 d'une chaine portee par la fiche.
-          { validatorLevels: { some: { ValidatorEmployeeId: managerEmployeeId } } },
-        ],
+        OR: or,
       },
       include: { validatorLevels: { select: { ValidatorEmployeeId: true } } },
       orderBy: [{ LastName: 'asc' }, { FirstName: 'asc' }],

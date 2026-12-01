@@ -120,8 +120,15 @@ export class PlanningService {
     };
     if (scope === 'team') {
       const unitIds = await this.collectManagedUnitIds(employeeId);
-      // L'appelant fait partie de son propre planning d'equipe.
-      where.OR = [{ OrganizationUnitId: { in: unitIds } }, { Id: employeeId }];
+      // L'appelant fait partie de son propre planning d'equipe. S'y ajoutent ceux dont il
+      // est validateur direct (N+1) ou de niveau N+2 a N+4 : meme regle que l'ecran
+      // Membres (team-scope.util.ts).
+      where.OR = [
+        { OrganizationUnitId: { in: unitIds } },
+        { Id: employeeId },
+        { DirectValidatorId: employeeId },
+        { validatorLevels: { some: { ValidatorEmployeeId: employeeId } } },
+      ];
     }
     const rows = await this.prisma.employee.findMany({
       where,
