@@ -58,6 +58,46 @@ export async function directValidatorSpec(
   return { EmployeeId: validatorId, InterimEmployeeId: v?.ValidatorInterimId ?? null };
 }
 
+// Chaine de validation portee par la fiche d'un employe (mode "Validateur direct") :
+// N+1 = Employee.DirectValidatorId, puis N+2 a N+4 = EmployeeValidatorLevel. Sans
+// N+1 il n'y a pas de chaine (les niveaux orphelins sont ignores), et la chaine
+// s'arrete au premier trou.
+export function buildValidatorChain(
+  directValidatorId: string | null,
+  levels: Array<{ StepOrder: number; ValidatorEmployeeId: string }>,
+): string[] {
+  if (!directValidatorId) return [];
+  const chain = [directValidatorId];
+  for (const level of levels.slice().sort((a, b) => a.StepOrder - b.StepOrder)) {
+    if (level.StepOrder !== chain.length + 1) break;
+    chain.push(level.ValidatorEmployeeId);
+  }
+  return chain;
+}
+
+// Les niveaux de la chaine d'un employe, prets pour findApplicableStep : un niveau
+// par validateur (StepOrder 1 a 4) avec l'interimaire porte par sa fiche.
+export async function directValidatorChainSpecs(
+  prisma: Pick<PrismaService, 'employee'>,
+  employeeId: string,
+): Promise<Array<ApproverSpec & { StepOrder: number }>> {
+  const employee = await prisma.employee.findUnique({
+    where: { Id: employeeId },
+    select: {
+      DirectValidatorId: true,
+      validatorLevels: { select: { StepOrder: true, ValidatorEmployeeId: true } },
+    },
+  });
+  const ids = buildValidatorChain(employee?.DirectValidatorId ?? null, employee?.validatorLevels ?? []);
+  if (ids.length === 0) return [];
+  const validators = await prisma.employee.findMany({
+    where: { Id: { in: ids } },
+    select: { Id: true, ValidatorInterimId: true },
+  });
+  const interimOf = new Map(validators.map((v) => [v.Id, v.ValidatorInterimId]));
+  return ids.map((id, i) => ({ StepOrder: i + 1, EmployeeId: id, InterimEmployeeId: interimOf.get(id) ?? null }));
+}
+
 // Le validateur est-il en conge approuve a cette date ? Sert a decider si son
 // interimaire doit etre prevenu (retour client du 12/11 : l'interimaire voit les
 // demandes tout le temps, mais n'est notifie que si le titulaire est absent).

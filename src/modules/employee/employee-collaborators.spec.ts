@@ -13,7 +13,7 @@ describe('EmployeeService.findCollaborators', () => {
     const prisma = {
       organizationUnit: { findMany: jest.fn().mockResolvedValue(managedUnits.map((Id) => ({ Id }))) },
       approvalPool: { findMany: jest.fn().mockResolvedValue(poolUnits.map((OrganizationUnitId) => ({ OrganizationUnitId }))) },
-      employee: { findMany: jest.fn().mockResolvedValue(employees) },
+      employee: { findMany: jest.fn().mockResolvedValue(employees.map((e) => ({ validatorLevels: [], ...e }))) },
       employeeLeaveBalance: { findMany: jest.fn().mockResolvedValue(balances) },
     };
     return { service: new EmployeeService(prisma as never, {} as never, {} as never), prisma };
@@ -41,7 +41,17 @@ describe('EmployeeService.findCollaborators', () => {
       { OrganizationUnitId: { in: ['A'] } },
       { OrganizationUnitId: { in: ['B', 'A'] } },
       { DirectValidatorId: 'mgr' },
+      { validatorLevels: { some: { ValidatorEmployeeId: 'mgr' } } },
     ]);
+  });
+
+  it("un validateur de niveau N+2 a N+4 d'une chaine voit l'employe comme un validateur direct", async () => {
+    const { service } = build([], [], [
+      { Id: 'e5', OrganizationUnitId: 'Z', DirectValidatorId: 'autre', validatorLevels: [{ ValidatorEmployeeId: 'mgr' }] },
+    ]);
+    const res = await service.findCollaborators('mgr');
+    expect(res.map((r) => [r.Id, r.Links])).toEqual([['e5', ['Direct']]]);
+    expect(res[0]).not.toHaveProperty('validatorLevels');
   });
 
   it("ne descend pas dans les sous-entites : une seule requete d'entites, filtree sur le manager", async () => {
@@ -94,6 +104,9 @@ describe('EmployeeService.findCollaborators', () => {
     const { service, prisma } = build([], [], [{ Id: 'e2', OrganizationUnitId: 'Z', DirectValidatorId: 'mgr' }]);
     const res = await service.findCollaborators('mgr');
     expect(res[0].Links).toEqual(['Direct']);
-    expect(prisma.employee.findMany.mock.calls[0][0].where.OR).toEqual([{ DirectValidatorId: 'mgr' }]);
+    expect(prisma.employee.findMany.mock.calls[0][0].where.OR).toEqual([
+      { DirectValidatorId: 'mgr' },
+      { validatorLevels: { some: { ValidatorEmployeeId: 'mgr' } } },
+    ]);
   });
 });

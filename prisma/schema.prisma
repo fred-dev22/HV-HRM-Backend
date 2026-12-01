@@ -250,6 +250,10 @@ model Employee {
   timeSite           TimeSite?         @relation(fields: [TimeSiteId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
   validatorInterim   Employee?         @relation("EmployeeValidatorInterim", fields: [ValidatorInterimId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
   validatorInterimFor Employee[]       @relation("EmployeeValidatorInterim")
+  // Chaine de validation de conge portee par la fiche (niveaux N+2 a N+4, le N+1 reste
+  // DirectValidatorId) : voir EmployeeValidatorLevel.
+  validatorLevels    EmployeeValidatorLevel[] @relation("EmployeeValidatorLevelEmployee")
+  validatorLevelsFor EmployeeValidatorLevel[] @relation("EmployeeValidatorLevelValidator")
   organizationUnit   OrganizationUnit  @relation("EmployeeOrganizationUnit", fields: [OrganizationUnitId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
   user               User?             @relation(fields: [UserId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
   employeeCategory   EmployeeCategory? @relation(fields: [EmployeeCategoryId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
@@ -563,6 +567,26 @@ model ApprovalPoolMember {
   @@index([ApprovalPoolId])
   @@index([EmployeeId])
   @@index([InterimEmployeeId])
+}
+
+/// Niveaux de validation supplementaires d'un employe dont l'entite est en mode
+/// "Validateur direct" (reunion du 01/12/2026). Le premier niveau (N+1) reste
+/// Employee.DirectValidatorId ; cette table porte N+2, N+3 et N+4 (StepOrder 2 a 4).
+/// Les niveaux se suivent sans trou. Chaine = DirectValidatorId puis ces lignes
+/// par StepOrder croissant, meme logique que les niveaux d'un pool.
+model EmployeeValidatorLevel {
+  Id                  String   @id @default(uuid()) @db.UniqueIdentifier
+  EmployeeId          String   @db.UniqueIdentifier
+  // 2 = N+2, 3 = N+3, 4 = N+4
+  StepOrder           Int
+  ValidatorEmployeeId String   @db.UniqueIdentifier
+  CreatedAt           DateTime @default(now()) @db.DateTime2
+
+  employee  Employee @relation("EmployeeValidatorLevelEmployee", fields: [EmployeeId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
+  validator Employee @relation("EmployeeValidatorLevelValidator", fields: [ValidatorEmployeeId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([EmployeeId, StepOrder])
+  @@index([ValidatorEmployeeId])
 }
 
 /// Historique unique de toutes les decisions de validation, tous types de

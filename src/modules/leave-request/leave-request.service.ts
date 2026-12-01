@@ -9,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import {
   ApproverSpec,
   canDecide,
+  directValidatorChainSpecs,
   directValidatorSpec,
   findApplicableStep as findApplicableApproverStep,
   resolveApprovers,
@@ -1328,18 +1329,27 @@ export class LeaveRequestService {
     });
   }
 
-  // Validateur direct (Employee.DirectValidatorId) : toujours un seul niveau
-  // (StepOrder 1), jamais de pool ni de N+2/N+3/N+4 — ApprovalPoolId reste
-  // null (voir routeToApproval, qui aiguille ici en amont). Si le validateur
-  // designe est le beneficiaire lui-meme (rare, ex: aucun niveau au-dessus),
-  // auto-approbation immediate, meme traitement que le dernier niveau d'un
-  // pool classique qui resolvait au demandeur (voir plus bas, cas symetrique).
+  // Validateur direct : chaine portee par la fiche de l'employe (N+1 =
+  // Employee.DirectValidatorId, N+2 a N+4 = EmployeeValidatorLevel, reunion du
+  // 01/12/2026). Pas de pool : ApprovalPoolId reste null (voir routeToApproval, qui
+  // aiguille ici en amont) et chaque etape est une ApprovalDecision portant
+  // DirectValidatorEmployeeId. Meme regle que pour un pool : si le beneficiaire
+  // occupe un niveau de sa propre chaine, ce niveau et ceux en dessous sont acquis ;
+  // s'il ne reste aucun niveau, auto-approbation immediate.
   private async routeToDirectValidator(
     leaveRequest: Awaited<ReturnType<LeaveRequestService['findOneRaw']>>,
-    directValidatorId: string,
     requesterEmployeeId: string,
   ) {
-    if (directValidatorId === leaveRequest.EmployeeId) {
+    const chain = await directValidatorChainSpecs(this.prisma, leaveRequest.EmployeeId);
+    const beneficiaryOwnLevel = Math.max(
+      0,
+      ...chain.filter((m) => m.EmployeeId === leaveRequest.EmployeeId).map((m) => m.StepOrder),
+    );
+    const applicable = await this.findApplicableStep(
+      chain.filter((m) => m.StepOrder > beneficiaryOwnLevel),
+      leaveRequest.EmployeeId,
+    );
+    if (!applicable) {
       const updated = await this.prisma.$transaction(async (tx) => {
         const updated = await tx.leaveRequest.update({
           where: { Id: leaveRequest.Id },
@@ -1369,18 +1379,16 @@ export class LeaveRequestService {
       return updated;
     }
 
+    // Interimaire du validateur : il recoit la demande en meme temps que lui.
+    const { member: firstStep, approverId, coApproverIds } = applicable;
     const token = generateApprovalToken();
-    // Interimaire du validateur direct : il recoit la demande en meme temps que lui.
-    const resolved = resolveApprovers(await directValidatorSpec(this.prisma, directValidatorId));
-    const approverId = resolved.primary !== leaveRequest.EmployeeId ? resolved.primary : directValidatorId;
-    const coApproverIds = resolved.all.filter((id) => id !== approverId && id !== leaveRequest.EmployeeId);
     const updated = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.leaveRequest.update({
         where: { Id: leaveRequest.Id },
         data: {
-          Status: 'InApprovalN1',
+          Status: `InApprovalN${firstStep.StepOrder}`,
           ApprovalPoolId: null,
-          CurrentApprovalStep: 1,
+          CurrentApprovalStep: firstStep.StepOrder,
           RejectionReason: null,
           ModifiedBy: requesterEmployeeId,
           ModifiedAt: new Date(),
@@ -1391,9 +1399,9 @@ export class LeaveRequestService {
         data: {
           EntityType: 'LeaveRequest',
           EntityId: leaveRequest.Id,
-          DirectValidatorEmployeeId: directValidatorId,
+          DirectValidatorEmployeeId: firstStep.EmployeeId,
           ValidatedByEmployeeId: approverId,
-          StepOrder: 1,
+          StepOrder: firstStep.StepOrder,
           Decision: 'Pending',
           CreatedBy: requesterEmployeeId,
           Token: token,
@@ -1444,11 +1452,7 @@ export class LeaveRequestService {
           "Aucun validateur direct n'est configuré pour cet employé : contactez le RH",
         );
       }
-      return this.routeToDirectValidator(
-        leaveRequest,
-        employee.DirectValidatorId,
-        requesterEmployeeId,
-      );
+      return this.routeToDirectValidator(leaveRequest, requesterEmployeeId);
     }
 
     const pool = await this.approvalPoolService.findApplicablePool(
@@ -1644,12 +1648,26 @@ export class LeaveRequestService {
       );
     }
 
-    // Validateur direct (ApprovalPoolId null) : toujours un seul niveau,
-    // jamais de niveau suivant — applicable reste undefined, va direct au
-    // bloc Approuve ci-dessous (meme chemin que "derniers niveaux d'un pool
-    // tous resolus au demandeur").
-    const applicable = existing.ApprovalPoolId
-      ? await (async () => {
+    // Validateur direct (ApprovalPoolId null) : niveaux suivants pris dans la
+    // chaine de la fiche de l'employe (N+2 a N+4), a l'etat actuel de la fiche.
+    // Quand il n'en reste aucun, applicable est undefined et on va direct au bloc
+    // Approuve ci-dessous (meme chemin que "derniers niveaux d'un pool tous
+    // resolus au demandeur").
+    // Etape suivante : `PoolMemberId` n'existe que pour un pool, un niveau de
+    // chaine directe est identifie par son validateur (DirectValidatorEmployeeId).
+    type NextStep = {
+      member: { StepOrder: number; EmployeeId: string; PoolMemberId?: string };
+      approverId: string;
+      coApproverIds: string[];
+    };
+    const applicable: NextStep | undefined = !existing.ApprovalPoolId
+      ? await (async (): Promise<NextStep | undefined> => {
+          const chain = await directValidatorChainSpecs(this.prisma, existing.EmployeeId);
+          const remaining = chain.filter((m) => m.StepOrder > (existing.CurrentApprovalStep as number));
+          const next = await this.findApplicableStep(remaining, existing.EmployeeId);
+          return next && { ...next, member: { StepOrder: next.member.StepOrder, EmployeeId: next.member.EmployeeId } };
+        })()
+      : await (async (): Promise<NextStep | undefined> => {
           const pool = await this.prisma.approvalPool.findUniqueOrThrow({
             where: { Id: existing.ApprovalPoolId as string },
             include: { members: true },
@@ -1663,9 +1681,9 @@ export class LeaveRequestService {
               (m) => m.StepOrder > (existing.CurrentApprovalStep as number),
             )
             .sort((a, b) => a.StepOrder - b.StepOrder);
-          return this.findApplicableStep(remainingMembers, existing.EmployeeId);
-        })()
-      : undefined;
+          const next = await this.findApplicableStep(remainingMembers, existing.EmployeeId);
+          return next && { ...next, member: { StepOrder: next.member.StepOrder, EmployeeId: next.member.EmployeeId, PoolMemberId: next.member.Id } };
+        })();
     const nextToken = applicable ? generateApprovalToken() : null;
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -1693,7 +1711,9 @@ export class LeaveRequestService {
           data: {
             EntityType: 'LeaveRequest',
             EntityId: id,
-            ApprovalPoolMemberId: nextStep.Id,
+            ...(nextStep.PoolMemberId
+              ? { ApprovalPoolMemberId: nextStep.PoolMemberId }
+              : { DirectValidatorEmployeeId: nextStep.EmployeeId }),
             ValidatedByEmployeeId: approverId,
             StepOrder: nextStep.StepOrder,
             Decision: 'Pending',

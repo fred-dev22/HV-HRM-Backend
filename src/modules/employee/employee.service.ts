@@ -14,6 +14,7 @@ import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { LeaveTransactionService } from '../leave-transaction/leave-transaction.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { bulkImport } from '../../common/utils/bulk-import.util';
+import { buildValidatorChain } from '../../common/utils/approver-resolution.util';
 
 type TxClient = Prisma.TransactionClient | PrismaService;
 
@@ -138,6 +139,72 @@ export class EmployeeService {
         "Ce validateur n'a pas la permission de validation des congés (CONGE_VALIDER) : il ne pourrait jamais traiter la demande",
       );
     }
+  }
+
+  // Chaine de validation de conge de la fiche, dans l'ordre : N+1 (DirectValidatorId)
+  // puis N+2 a N+4 (EmployeeValidatorLevel). Liste vide = aucun validateur.
+  async getValidatorChain(employeeId: string): Promise<{ ValidatorIds: string[] }> {
+    const employee = await this.prisma.employee.findUnique({
+      where: { Id: employeeId },
+      select: {
+        IsDeleted: true,
+        DirectValidatorId: true,
+        validatorLevels: { select: { StepOrder: true, ValidatorEmployeeId: true }, orderBy: { StepOrder: 'asc' } },
+      },
+    });
+    if (!employee || employee.IsDeleted) {
+      throw new NotFoundException(`Employé ${employeeId} introuvable`);
+    }
+    return { ValidatorIds: buildValidatorChain(employee.DirectValidatorId, employee.validatorLevels) };
+  }
+
+  async getValidatorChains(organizationUnitId?: string): Promise<Record<string, string[]>> {
+    const rows = await this.prisma.employee.findMany({
+      where: {
+        IsDeleted: false,
+        IsSystem: false,
+        DirectValidatorId: { not: null },
+        ...(organizationUnitId ? { OrganizationUnitId: organizationUnitId } : {}),
+      },
+      select: {
+        Id: true,
+        DirectValidatorId: true,
+        validatorLevels: { select: { StepOrder: true, ValidatorEmployeeId: true } },
+      },
+    });
+    return Object.fromEntries(rows.map((r) => [r.Id, buildValidatorChain(r.DirectValidatorId, r.validatorLevels)]));
+  }
+
+  // Remplace toute la chaine. Chaque validateur doit pouvoir traiter la file
+  // "a valider" (meme controle que le validateur direct seul), une personne ne
+  // figure qu'une fois, et la liste ne peut pas avoir de trou (elle est ordonnee).
+  async setValidatorChain(employeeId: string, validatorIds: string[], modifiedBy: string) {
+    await this.findOne(employeeId);
+    if (new Set(validatorIds).size !== validatorIds.length) {
+      throw new BadRequestException('Un même validateur ne peut pas figurer deux fois dans la chaîne');
+    }
+    for (const validatorId of validatorIds) {
+      await this.assertValidDirectValidator(validatorId);
+    }
+    const [first, ...others] = validatorIds;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.employeeValidatorLevel.deleteMany({ where: { EmployeeId: employeeId } });
+      if (others.length > 0) {
+        await tx.employeeValidatorLevel.createMany({
+          data: others.map((validatorEmployeeId, i) => ({
+            EmployeeId: employeeId,
+            StepOrder: i + 2,
+            ValidatorEmployeeId: validatorEmployeeId,
+          })),
+        });
+      }
+      await tx.employee.update({
+        where: { Id: employeeId },
+        data: { DirectValidatorId: first ?? null, ModifiedBy: modifiedBy, ModifiedAt: new Date() },
+      });
+    });
+    this.realtime.broadcastCompany('data:changed', { domain: 'employee' });
+    return this.getValidatorChain(employeeId);
   }
 
   async create(dto: CreateEmployeeDto, createdBy: string) {
@@ -395,8 +462,11 @@ export class EmployeeService {
           ...(managedIds.length > 0 ? [{ OrganizationUnitId: { in: managedIds } }] : []),
           ...(poolIds.length > 0 ? [{ OrganizationUnitId: { in: poolIds } }] : []),
           { DirectValidatorId: managerEmployeeId },
+          // Niveaux N+2 a N+4 d'une chaine portee par la fiche.
+          { validatorLevels: { some: { ValidatorEmployeeId: managerEmployeeId } } },
         ],
       },
+      include: { validatorLevels: { select: { ValidatorEmployeeId: true } } },
       orderBy: [{ LastName: 'asc' }, { FirstName: 'asc' }],
     });
     // Soldes de chacun, par type de conge actif : { idDuType: solde }. L'ecran
@@ -418,10 +488,15 @@ export class EmployeeService {
         balancesByEmployee.set(bal.EmployeeId, mine);
       }
     }
-    return rows.map((e) => {
+    return rows.map(({ validatorLevels, ...e }) => {
       const Links: string[] = [];
       if (managedIds.includes(e.OrganizationUnitId)) Links.push('Entite');
-      if (e.DirectValidatorId === managerEmployeeId) Links.push('Direct');
+      if (
+        e.DirectValidatorId === managerEmployeeId ||
+        validatorLevels.some((l) => l.ValidatorEmployeeId === managerEmployeeId)
+      ) {
+        Links.push('Direct');
+      }
       if (poolIds.includes(e.OrganizationUnitId)) Links.push('Pool');
       return { ...e, Links, Balances: balancesByEmployee.get(e.Id) ?? {} };
     });
