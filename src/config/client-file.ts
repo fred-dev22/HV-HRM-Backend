@@ -26,6 +26,9 @@ import { Logger } from '@nestjs/common';
 //     "supportEmail": "rh@hv.com",       contact affiche (optionnel)
 //     "modules": ["recruitment", "training"],   modules optionnels actifs
 //     "jobDistributionUi": false         diffusion multi-plateformes des offres (optionnel)
+//     "appRole": "core"                  role de l'instance : "core" (temps de travail cache et ferme),
+//                                        "ta" (temps de travail seul, reste en lecture seule), absent = "full".
+//                                        La variable APP_ROLE du .env l'emporte. Voir common/modules/app-role.ts
 //   }
 //
 // Fichier absent ou illisible = application generique ("HRM", sans logo, aucun
@@ -47,6 +50,7 @@ export interface ClientFile {
   supportEmail?: string;
   modules?: string[];
   jobDistributionUi?: boolean;
+  appRole?: string;
 }
 
 const logger = new Logger('Brand');
@@ -60,7 +64,10 @@ export function setBrandDirForTests(dir: string | null): void {
 }
 
 export function brandDir(): string {
-  return dirOverride ?? join(process.cwd(), 'brand');
+  // BRAND_DIR (.env) : dossier de marque propre a un deploiement (ex. l'application Temps de travail,
+  // qui n'a pas la marque du client).
+  const fromEnv = process.env.BRAND_DIR?.trim();
+  return dirOverride ?? (fromEnv ? fromEnv : join(process.cwd(), 'brand'));
 }
 
 export function readClientFile(dir: string = brandDir()): ClientFile {

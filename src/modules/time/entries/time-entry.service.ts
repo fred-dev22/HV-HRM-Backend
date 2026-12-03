@@ -309,7 +309,7 @@ export class TimeEntryService {
 
   private async notify(employeeId: string, title: string, message: string, href = '/my-space/time') {
     try {
-      await this.notifications.create({ employeeId, type: 'system', title, message, href });
+      await this.notifications.create({ employeeId, type: 'time', title, message, href });
     } catch (err) {
       this.logger.warn(`Notification non envoyée : ${err instanceof Error ? err.message : String(err)}`);
     }

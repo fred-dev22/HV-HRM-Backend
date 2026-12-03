@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { ClientFile, readClientFile } from '../../config/client-file';
+import { getAppRole } from './app-role';
 
 // Modules que l'on peut activer ou couper pour un client. La gestion des
 // absences (conges, calendrier, employes, entites, validations) est le socle :
@@ -40,6 +41,9 @@ function isModuleKey(value: string): value is ModuleKey {
 // ignores). Fichier absent ou liste vide : aucun module optionnel.
 export function getEnabledModules(file: ClientFile = readClientFile()): ModuleKey[] {
   const enabled = new Set<ModuleKey>();
+  // Le role de l'instance l'emporte sur la liste : l'application principale (core) ferme le
+  // temps de travail, l'application Temps de travail (ta) l'ouvre toujours.
+  const role = getAppRole(file);
   for (const part of Array.isArray(file.modules) ? file.modules : []) {
     const name = String(part).trim().toLowerCase();
     if (!name) continue;
@@ -50,6 +54,8 @@ export function getEnabledModules(file: ClientFile = readClientFile()): ModuleKe
       logger.warn(`brand/client.json : module inconnu "${name}" ignore (valeurs possibles : ${SWITCHABLE_MODULES.join(', ')})`);
     }
   }
+  if (role === 'core') enabled.delete('time');
+  if (role === 'ta') enabled.add('time');
   return SWITCHABLE_MODULES.filter((m) => enabled.has(m));
 }
 

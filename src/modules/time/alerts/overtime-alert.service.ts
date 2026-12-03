@@ -69,7 +69,7 @@ export class OvertimeAlertService {
     const message = `${employee.FullName} (${employee.EmployeeNumber}) a ${frHours(hours)} supplémentaires en ${frMonth(month)} (seuil d'alerte ${frHours(alertHours)}, seuil légal ${frHours(legalHours)}).${legal}`;
     for (const person of recipients) {
       try {
-        await this.notifications.create({ employeeId: person.Id, type: 'system', title: TITLE, message, href: LINK });
+        await this.notifications.create({ employeeId: person.Id, type: 'time', title: TITLE, message, href: LINK });
       } catch (err) {
         this.logger.warn(`Notification d'alerte non créée : ${err instanceof Error ? err.message : String(err)}`);
       }

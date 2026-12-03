@@ -38,6 +38,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module';
 import { AppConfigModule } from './modules/app-config/app-config.module';
 import { ModuleGuard } from './common/modules/module.guard';
+import { AppRoleGuard } from './common/modules/app-role.guard';
 
 @Module({
   imports: [
@@ -83,6 +84,8 @@ import { ModuleGuard } from './common/modules/module.guard';
     // Verrou des modules optionnels (ENABLED_MODULES) : 404 sur toute route d'un
     // module coupe, authentifie ou non. Voir common/modules/.
     { provide: APP_GUARD, useClass: ModuleGuard },
+    // Instance Temps de travail (APP_ROLE=ta) : lecture seule hors du temps de travail. Voir common/modules/app-role.ts.
+    { provide: APP_GUARD, useClass: AppRoleGuard },
   ],
 })
 export class AppModule {}

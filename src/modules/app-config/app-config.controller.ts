@@ -5,6 +5,7 @@ import { Public } from '../auth/decorators/public.decorator';
 import { getBrand, getBrandFavicon, getBrandLoginLogo, getBrandLogo } from '../../config/brand';
 import { getEnabledModules } from '../../common/modules/modules.config';
 import { readClientFile } from '../../config/client-file';
+import { getAppRole } from '../../common/modules/app-role';
 
 // Configuration publique de l'instance : marque, modules actifs, options
 // d'interface. Lue par le frontend AVANT l'affichage de la page de connexion
@@ -33,6 +34,8 @@ export class AppConfigController {
         faviconVersion: favicon ? createHash('sha1').update(favicon.buffer).digest('hex').slice(0, 10) : null,
       },
       modules: getEnabledModules(),
+      // full | core | ta : l'interface s'en sert pour son menu et la lecture seule.
+      appRole: getAppRole(),
       features: {
         jobDistributionUi: readClientFile().jobDistributionUi === true,
       },

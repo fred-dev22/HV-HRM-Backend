@@ -10,6 +10,7 @@
   "logo": "logo.png",
   "loginLogo": "login-logo.webp",
   "favicon": "favicon.png",
+  "appRole": "core",
   "modules": [
     "time"
   ]

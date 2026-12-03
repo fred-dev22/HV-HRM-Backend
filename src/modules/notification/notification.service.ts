@@ -1,13 +1,15 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { notificationScope } from './notification-scope';
 
-// Type: leave | mission | expense | recruitment | reminder | system — pilote
-// juste l'icone cote frontend, pas de validation stricte cote base (colonne
-// NVarChar libre).
+// Type: leave | mission | expense | recruitment | reminder | system | time — pilote
+// l'icone cote frontend, pas de validation stricte cote base (colonne NVarChar libre).
+// 'time' : temps de travail, visible seulement dans l'application Temps de travail
+// (voir notification-scope.ts).
 export interface CreateNotificationInput {
   employeeId: string;
-  type: 'leave' | 'mission' | 'expense' | 'recruitment' | 'reminder' | 'system';
+  type: 'leave' | 'mission' | 'expense' | 'recruitment' | 'reminder' | 'system' | 'time';
   title: string;
   message: string;
   href?: string;
@@ -45,6 +47,7 @@ export class NotificationService {
     return this.prisma.notification.findMany({
       where: {
         EmployeeId: employeeId,
+        ...notificationScope(),
         ...(beforeDate && !Number.isNaN(beforeDate.getTime()) ? { CreatedAt: { lt: beforeDate } } : {}),
       },
       orderBy: { CreatedAt: 'desc' },
@@ -56,13 +59,14 @@ export class NotificationService {
   // charge dans la liste.
   async unreadCount(employeeId: string) {
     const count = await this.prisma.notification.count({
-      where: { EmployeeId: employeeId, IsRead: false },
+      where: { EmployeeId: employeeId, IsRead: false, ...notificationScope() },
     });
     return { count };
   }
 
   async markAsRead(id: string, employeeId: string) {
-    const notif = await this.prisma.notification.findUnique({ where: { Id: id } });
+    // Dans le perimetre de cette application : une notification de l'autre application est introuvable ici.
+    const notif = await this.prisma.notification.findFirst({ where: { Id: id, ...notificationScope() } });
     if (!notif || notif.EmployeeId !== employeeId) {
       throw new NotFoundException('Notification introuvable');
     }
@@ -71,7 +75,7 @@ export class NotificationService {
 
   async markAllAsRead(employeeId: string) {
     await this.prisma.notification.updateMany({
-      where: { EmployeeId: employeeId, IsRead: false },
+      where: { EmployeeId: employeeId, IsRead: false, ...notificationScope() },
       data: { IsRead: true },
     });
     return { success: true };

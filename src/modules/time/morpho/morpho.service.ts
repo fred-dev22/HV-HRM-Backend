@@ -261,7 +261,7 @@ export class MorphoService implements OnModuleInit {
     try {
       await this.notifications.create({
         employeeId,
-        type: 'system',
+        type: 'time',
         title: 'Import de pointage terminé',
         message: `${s.imported} fichier(s) importé(s), ${s.failed} échoué(s), ${s.skipped} ignoré(s), ${s.unmatchedRows} ligne(s) sans employé.`,
         href: '/hr/time/import',

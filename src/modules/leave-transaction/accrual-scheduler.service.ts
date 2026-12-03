@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LeaveTransactionService } from './leave-transaction.service';
 import { isAccrualDue } from './accrual-due.util';
+import { getAppRole } from '../../common/modules/app-role';
 
 // Delai avant la verification de demarrage : laisse la base et le reste de
 // l'application finir de s'initialiser.
@@ -28,6 +29,8 @@ export class AccrualSchedulerService implements OnApplicationBootstrap {
   ) {}
 
   onApplicationBootstrap() {
+    // L'instance Temps de travail (ta) ne genere jamais de conges : seule l'application principale le fait.
+    if (getAppRole() === 'ta') return;
     const timer = setTimeout(() => {
       this.handleCheck().catch(() => undefined);
     }, STARTUP_CHECK_DELAY_MS);
@@ -36,6 +39,7 @@ export class AccrualSchedulerService implements OnApplicationBootstrap {
 
   @Cron(CronExpression.EVERY_DAY_AT_1AM)
   async handleCheck() {
+    if (getAppRole() === 'ta') return;
     if (this.running) return;
     this.running = true;
     try {
