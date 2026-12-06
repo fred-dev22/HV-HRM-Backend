@@ -1,7 +1,7 @@
 {
-  "name": "Congélo",
-  "short": "Congélo",
-  "productName": "Congélo",
+  "name": "Temps de travail",
+  "short": "Temps de travail",
+  "productName": "Temps de travail",
   "theme": "congelo",
   "color": "#006b3c",
   "accent": "#c8102e",
@@ -10,8 +10,5 @@
   "logo": "logo.png",
   "loginLogo": "login-logo.webp",
   "favicon": "favicon.png",
-  "appRole": "core",
-  "modules": [
-    "time"
-  ]
+  "appRole": "ta"
 }

@@ -76,7 +76,7 @@ Le meme code (meme version, memes fichiers) peut etre installe **deux fois**, su
 
 Regles a respecter :
 
-- L'application Temps de travail n'a pas la marque du client (ni nom, ni logo, ni couleurs Congélo) : dans son `.env`, `BRAND_DIR=<chemin>/deploy/grt/brand-ta` (dossier fourni, un `client.json` neutre sans logo).
+- Sur la branche `qa-temps-de-travail-grt`, le dossier `brand/` est deja celui du Temps de travail (nom, logo, couleurs, `"appRole": "ta"`) : il est embarque dans `dist/standalone/brand` par `npm run build:iis`. Le `.env` de cette installation ne contient donc que `DATABASE_URL`, `JWT_SECRET` et son port (ni `APP_ROLE` ni `BRAND_DIR`). `BRAND_DIR` et `deploy/grt/brand-ta` ne servent que pour installer le Temps de travail depuis le code de `qa-congelo-grt`.
 - `APP_ROLE` du `.env` l'emporte sur `appRole` de `brand/client.json` ; sans l'un ni l'autre, l'application fait tout (role `full`, comme avant).
 - Un seul des deux deploiements joue les migrations de la base (celui de l'application principale). Les migrations sont **additives** : on ajoute, on ne supprime ni ne renomme une colonne utilisee par l'autre application. Ordre de mise a jour : la base d'abord, puis les deux applications.
 - Chaque installation a son propre port, son propre dossier et son propre site IIS. Une restauration de la base ramene les deux applications en arriere en meme temps.
