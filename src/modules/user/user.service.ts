@@ -62,7 +62,7 @@ export class UserService {
       include: { categoryPermissions: true },
     });
     if (!category) {
-      throw new NotFoundException(`Catégorie ${EmployeeCategoryId} introuvable`);
+      throw new NotFoundException(`Profil ${EmployeeCategoryId} introuvable`);
     }
 
     const PasswordHash = await bcrypt.hash(Password, SALT_ROUNDS);
@@ -247,7 +247,7 @@ export class UserService {
       where: { Id: dto.EmployeeCategoryId },
     });
     if (!category) {
-      throw new NotFoundException(`Catégorie ${dto.EmployeeCategoryId} introuvable`);
+      throw new NotFoundException(`Profil ${dto.EmployeeCategoryId} introuvable`);
     }
     const user = await this.prisma.user.update({
       where: { Id: id },

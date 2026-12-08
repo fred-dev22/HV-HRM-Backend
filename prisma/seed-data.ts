@@ -143,7 +143,7 @@ export const CATEGORIES: { Code: string; Name: string; Permissions: string[] }[]
   // module est coupe (la permission n'apparait alors pas dans l'ecran des droits).
   { Code: 'EMPLOYE', Name: 'Employé', Permissions: ['TEMPS_SAISIR'] },
   { Code: 'MANAGER', Name: 'Manager', Permissions: VALIDATEUR_PERMISSIONS },
-  { Code: 'ADMIN-RH', Name: 'Admin RH', Permissions: ADMIN_RH_PERMISSIONS },
+  { Code: 'ADMIN-RH', Name: 'RH', Permissions: ADMIN_RH_PERMISSIONS },
   { Code: 'DIRECTEUR-RH', Name: 'Directeur RH', Permissions: DIRECTEUR_RH_PERMISSIONS },
 ];
 

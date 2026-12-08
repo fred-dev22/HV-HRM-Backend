@@ -39,7 +39,7 @@ export class EmployeeCategoryService {
       include: this.include(),
     });
     if (!category) {
-      throw new NotFoundException(`Catégorie d'employé ${id} introuvable`);
+      throw new NotFoundException(`Profil d'employé ${id} introuvable`);
     }
     return category;
   }
@@ -60,7 +60,7 @@ export class EmployeeCategoryService {
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
         throw new ConflictException(
-          'Cette catégorie est encore utilisée par au moins un employé ou un compte utilisateur et ne peut pas être supprimée : réaffectez-les à une autre catégorie avant de la supprimer.',
+          'Ce profil est encore utilisé par au moins un employé ou un compte utilisateur et ne peut pas être supprimé : réaffectez-les à un autre profil avant de le supprimer.',
         );
       }
       throw err;

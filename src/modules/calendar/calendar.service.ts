@@ -41,7 +41,7 @@ export class CalendarService {
     const scopes = [dto.IsDefault ? 'defaut' : null, dto.EmployeeCategoryId, dto.EmployeeId].filter(Boolean);
     if (scopes.length > 1) {
       throw new BadRequestException(
-        'Un calendrier est soit le calendrier par défaut, soit celui d\'une catégorie, soit celui d\'un employé',
+        'Un calendrier est soit le calendrier par défaut, soit celui d\'un profil, soit celui d\'un employé',
       );
     }
   }
@@ -54,7 +54,7 @@ export class CalendarService {
       where: { EmployeeCategoryId: categoryId, ...(exceptCalendarId ? { Id: { not: exceptCalendarId } } : {}) },
       select: { Id: true },
     });
-    if (taken) throw new BadRequestException('Cette catégorie a déjà un calendrier dédié');
+    if (taken) throw new BadRequestException('Ce profil a déjà un calendrier dédié');
   }
 
   private async assertEmployeeFree(employeeId: string | null | undefined, exceptCalendarId?: string) {
@@ -207,10 +207,10 @@ export class CalendarService {
       label = 'global';
     } else {
       const code = dto.TargetCode?.trim();
-      if (!code) throw new BadRequestException(dto.Scope === 'category' ? 'Indiquez le code de la catégorie' : "Indiquez le matricule de l'employé");
+      if (!code) throw new BadRequestException(dto.Scope === 'category' ? 'Indiquez le code du profil' : "Indiquez le matricule de l'employé");
       if (dto.Scope === 'category') {
         const category = await this.prisma.employeeCategory.findFirst({ where: { Code: code }, select: { Id: true, Name: true } });
-        if (!category) throw new NotFoundException(`Aucune catégorie avec le code « ${code} »`);
+        if (!category) throw new NotFoundException(`Aucun profil avec le code « ${code} »`);
         targetId = category.Id;
         label = category.Name;
         calendar = await this.findByCategory(category.Id);

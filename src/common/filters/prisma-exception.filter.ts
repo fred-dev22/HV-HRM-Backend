@@ -16,8 +16,8 @@ const FIELD_LABELS: Record<string, { label: string; noun: string }> = {
   CalendarId: { label: 'Le calendrier', noun: 'calendrier' },
   DayOfWeek: { label: 'Le jour de la semaine', noun: 'jour de la semaine' },
   EmployeeCategoryId: {
-    label: "La catégorie d'employé",
-    noun: "catégorie d'employé",
+    label: "Le profil d'employé",
+    noun: "profil d'employé",
   },
   ExpenseTypeId: { label: 'Le type de frais', noun: 'type de frais' },
   MissionCategory: {
@@ -72,7 +72,7 @@ const FK_FIELD_LABELS: Record<string, string> = {
   OrganizationUnitId: "L'entité indiquée",
   ParentId: "L'entité parente indiquée",
   JobId: 'Le métier indiqué',
-  EmployeeCategoryId: 'La catégorie indiquée',
+  EmployeeCategoryId: 'Le profil indiqué',
   UserId: 'Le compte utilisateur indiqué',
   ExpenseTypeId: 'Le type de frais indiqué',
   LeaveTypeId: 'Le type de congé/absence indiqué',
@@ -112,7 +112,7 @@ export function buildFkMessage(field: string | undefined): string {
   if (field && FK_FIELD_LABELS[field]) {
     return `${FK_FIELD_LABELS[field]} n'existe pas ou plus.`;
   }
-  return 'Une valeur référencée (entité, poste, catégorie…) est introuvable.';
+  return 'Une valeur référencée (entité, poste, profil…) est introuvable.';
 }
 
 function toDisplayValue(value: unknown): string | undefined {
@@ -165,7 +165,17 @@ export class PrismaExceptionFilter extends BaseExceptionFilter {
   catch(exception: Prisma.PrismaClientKnownRequestError, host: ArgumentsHost) {
     if (exception.code === 'P2002') {
       const request = host.switchToHttp().getRequest<Request>();
-      const fields = extractConflictingFields(exception.meta);
+      let fields = extractConflictingFields(exception.meta);
+      if (fields.length === 0) {
+        // Secours : certains connecteurs ne mettent le nom de la contrainte
+        // (ex. Employee_Email_key) que dans le texte de l'erreur.
+        // Avec le pilote SQL Server, il est dans meta.driverAdapterError.
+        const m = `${JSON.stringify(exception.meta ?? {})} ${exception.message}`.match(
+          /(?:constraint|index) '[A-Za-z]+_([A-Za-z_]+?)_key'/,
+        );
+        if (m) fields = m[1].split('_');
+        else this.logger.warn(`P2002 sans champ identifiable : meta=${JSON.stringify(exception.meta)} message=${exception.message.slice(-200)}`);
+      }
       const message = buildConflictMessage(
         fields,
         request?.body as Record<string, unknown> | undefined,

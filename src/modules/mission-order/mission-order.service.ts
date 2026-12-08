@@ -220,7 +220,7 @@ export class MissionOrderService {
     await assertMayCreateFor(this.prisma, employee, requesterEmployeeId, canCreateForOthers);
     if (!employee.EmployeeCategoryId) {
       throw new BadRequestException(
-        "Cet employé n'a pas de catégorie de frais assignée : contactez le RH avant de créer un ordre de mission",
+        "Cet employé n'a pas de profil assigné pour les frais : contactez le RH avant de créer un ordre de mission",
       );
     }
 

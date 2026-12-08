@@ -68,7 +68,7 @@ describe('un seul calendrier par categorie', () => {
     const prisma = { calendar: { findFirst: jest.fn().mockResolvedValue({ Id: 'deja' }) }, $transaction: jest.fn() };
     const service = new CalendarService(prisma as never);
     await expect(service.create({ Name: 'x', EmployeeCategoryId: A, WorkDays: WEEK }, 'acteur')).rejects.toThrow(
-      'Cette catégorie a déjà un calendrier dédié',
+      'Ce profil a déjà un calendrier dédié',
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
