@@ -8,6 +8,7 @@ import { ClientFile, readClientFile } from '../../config/client-file';
 //   missions_expenses  Ordres de mission, notes de frais et leur configuration
 //   recruitment        Recrutement (besoins, offres, candidatures, contrats...)
 //   training           Formation (catalogue, sessions, evaluations, budget...)
+//   competencies       Competences et carrieres (referentiel de competences...)
 //   deadlines          Rappels d'echeances (ecran RH, carte du tableau de bord, notifications quotidiennes)
 //   time               Temps de travail (pointage biometrique, saisies de temps, heures supplementaires, export Sage)
 //   payroll            Paie (module en construction : ecrans d'attente)
@@ -16,6 +17,7 @@ export const SWITCHABLE_MODULES = [
   'missions_expenses',
   'recruitment',
   'training',
+  'competencies',
   'deadlines',
   'time',
   'payroll',
@@ -63,6 +65,7 @@ export function moduleOfPermission(code: string): ModuleKey | null {
   if (code.startsWith('MISSION_') || code.startsWith('FRAIS_') || code === 'CONFIG_FRAIS_MISSION') return 'missions_expenses';
   if (code.startsWith('RECRUTEMENT_')) return 'recruitment';
   if (code.startsWith('FORMATION_')) return 'training';
+  if (code.startsWith('COMPETENCE_')) return 'competencies';
   if (code.startsWith('TEMPS_')) return 'time';
   return null;
 }

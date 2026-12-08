@@ -2413,3 +2413,41 @@ model TimeLegacyIdMap {
 
   @@unique([SourceTable, LegacyId])
 }
+
+// ═══════════════════════ Competences et carrieres ═══════════════════════
+
+/// Competence du referentiel (COM01). Une competence devenue obsolete reste
+/// visible dans l'historique mais n'est plus proposee dans les nouveaux profils.
+model Competency {
+  Id          String @id @default(uuid()) @db.UniqueIdentifier
+  Code        String @unique @db.NVarChar(30)
+  Name        String @db.NVarChar(150)
+  Category    String @db.NVarChar(80)
+  Description String @default("") @db.NVarChar(1000)
+  // Status: active | obsolete
+  Status      String @default("active") @db.NVarChar(10)
+
+  CreatedBy  String    @db.UniqueIdentifier
+  CreatedAt  DateTime  @default(now()) @db.DateTime2
+  ModifiedBy String?   @db.UniqueIdentifier
+  ModifiedAt DateTime? @db.DateTime2
+
+  levels CompetencyLevel[]
+
+  @@index([Category])
+  @@index([Status])
+}
+
+/// Niveaux de maitrise attendus d'une competence, du plus faible (rang 1) au
+/// plus eleve.
+model CompetencyLevel {
+  Id           String @id @default(uuid()) @db.UniqueIdentifier
+  CompetencyId String @db.UniqueIdentifier
+  Rank         Int
+  Label        String @db.NVarChar(80)
+  Description  String @default("") @db.NVarChar(500)
+
+  competency Competency @relation(fields: [CompetencyId], references: [Id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([CompetencyId, Rank])
+}

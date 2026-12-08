@@ -31,6 +31,7 @@ import { AttachmentModule } from './modules/attachment/attachment.module';
 import { PublicApprovalModule } from './modules/public-approval/public-approval.module';
 import { RecruitmentModule } from './modules/recruitment/recruitment.module';
 import { TrainingModule } from './modules/training/training.module';
+import { CompetencyModule } from './modules/competency/competency.module';
 import { RemindersModule } from './modules/reminders/reminders.module';
 import { TimeModule } from './modules/time/time.module';
 import { PlanningModule } from './modules/planning/planning.module';
@@ -71,6 +72,7 @@ import { ModuleGuard } from './common/modules/module.guard';
     PublicApprovalModule,
     RecruitmentModule,
     TrainingModule,
+    CompetencyModule,
     RemindersModule,
     TimeModule,
     PlanningModule,

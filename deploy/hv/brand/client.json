@@ -10,6 +10,7 @@
   "modules": [
     "recruitment",
     "training",
+    "competencies",
     "deadlines",
     "missions_expenses",
     "time"

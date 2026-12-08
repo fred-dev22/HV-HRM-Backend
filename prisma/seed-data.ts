@@ -82,6 +82,9 @@ export const PERMISSIONS: { Code: string; Label: string; Module: string }[] = [
   // prestataires, budget).
   { Code: 'FORMATION_ACCES', Label: 'Accéder au module Formation (tout faire)', Module: 'Formation' },
 
+  // Module Competences et carrieres : meme principe, une seule permission.
+  { Code: 'COMPETENCE_ACCES', Label: 'Accéder au module Compétences et carrières (tout faire)', Module: 'Compétences' },
+
   // Module Temps de travail (pointage, saisies de temps, heures supplementaires).
   // Meme principe que Recrutement : TEMPS_ACCES ouvre toute l'administration du
   // module (import pointeuse, reglages, calcul, export Sage). TEMPS_SAISIR est
@@ -117,6 +120,8 @@ export const ADMIN_RH_PERMISSIONS = [
   'RECRUTEMENT_ACCES',
   // Et la formation (catalogue, sessions, inscriptions, budget).
   'FORMATION_ACCES',
+  // Et le referentiel de competences.
+  'COMPETENCE_ACCES',
   // Et le temps de travail (import pointeuse, reglages, calcul, export Sage).
   'TEMPS_ACCES',
 ];
