@@ -124,7 +124,7 @@ export class ContractService {
 
   // Candidatures "retenues" sans contrat — cible du selecteur "Generer un contrat".
   async eligibleApplications() {
-    return this.prisma.recruitmentApplication.findMany({
+    const apps = await this.prisma.recruitmentApplication.findMany({
       where: { IsDeleted: false, Status: 'Retained', contract: null },
       select: {
         Id: true,
@@ -132,9 +132,22 @@ export class ContractService {
         CandidateName: true,
         CandidateEmail: true,
         JobOfferTitle: true,
+        JobOfferId: true,
       },
       orderBy: { AppliedAt: 'desc' },
     });
+    // Poste et entite viennent de l'offre : ils pre-remplissent (et verrouillent)
+    // le formulaire de generation du contrat.
+    const offerIds = [...new Set(apps.map((a) => a.JobOfferId).filter((id): id is string => !!id))];
+    const offers = offerIds.length
+      ? await this.prisma.jobOffer.findMany({ where: { Id: { in: offerIds } }, select: { Id: true, Title: true, EntityName: true } })
+      : [];
+    const byId = new Map(offers.map((o) => [o.Id, o]));
+    return apps.map((a) => ({
+      ...a,
+      JobOfferTitle: (a.JobOfferId ? byId.get(a.JobOfferId)?.Title : undefined) ?? a.JobOfferTitle,
+      JobOfferEntityName: a.JobOfferId ? (byId.get(a.JobOfferId)?.EntityName ?? null) : null,
+    }));
   }
 
   private async notifyRecruiters(
