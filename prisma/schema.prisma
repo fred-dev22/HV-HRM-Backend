@@ -108,7 +108,8 @@ model Job {
   createdByEmployee  Employee  @relation("JobCreatedBy", fields: [CreatedBy], references: [Id], onDelete: NoAction, onUpdate: NoAction)
   modifiedByEmployee Employee? @relation("JobModifiedBy", fields: [ModifiedBy], references: [Id], onDelete: NoAction, onUpdate: NoAction)
 
-  positions Position[]
+  positions         Position[]
+  requirementSheets RequirementSheet[]
 }
 
 /// Siege concret d'un metier dans une entite precise. Auto-referencee via
@@ -143,8 +144,9 @@ model Position {
   createdByEmployee  Employee  @relation("PositionCreatedBy", fields: [CreatedBy], references: [Id], onDelete: NoAction, onUpdate: NoAction)
   modifiedByEmployee Employee? @relation("PositionModifiedBy", fields: [ModifiedBy], references: [Id], onDelete: NoAction, onUpdate: NoAction)
 
-  employees      Employee[]
-  hiringRequests HiringRequest[]
+  employees         Employee[]
+  hiringRequests    HiringRequest[]
+  requirementSheets RequirementSheet[]
 
   @@index([JobId])
   @@index([OrganizationUnitId])
@@ -2428,6 +2430,8 @@ model Competency {
   Status      String @default("draft") @db.NVarChar(10)
   // Dernier lot soumis a validation qui contenait la competence (COM01-US02).
   SubmissionId String? @db.UniqueIdentifier
+  // Grille d'evaluation : JSON [{label, weight}] (COM01-US03).
+  Criteria     String  @default("[]") @db.NVarChar(Max)
 
   CreatedBy  String    @db.UniqueIdentifier
   CreatedAt  DateTime  @default(now()) @db.DateTime2
@@ -2435,10 +2439,48 @@ model Competency {
   ModifiedAt DateTime? @db.DateTime2
 
   levels     CompetencyLevel[]
+  requiredBy RequiredCompetency[]
   submission CompetencySubmission? @relation(fields: [SubmissionId], references: [Id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([Category])
   @@index([Status])
+}
+
+/// Exigences d'un metier OU d'un poste (un seul des deux Id est renseigne ;
+/// unicite assuree par le service, SQL Server n'acceptant qu'un NULL par index
+/// unique). Un poste herite des exigences de son metier.
+model RequirementSheet {
+  Id         String  @id @default(uuid()) @db.UniqueIdentifier
+  JobId      String? @db.UniqueIdentifier
+  PositionId String? @db.UniqueIdentifier
+  // JSON : listes de textes, et [{label, weight}] pour la grille.
+  Diplomas   String  @default("[]") @db.NVarChar(Max)
+  Trainings  String  @default("[]") @db.NVarChar(Max)
+  Criteria   String  @default("[]") @db.NVarChar(Max)
+
+  ModifiedBy String   @db.UniqueIdentifier
+  ModifiedAt DateTime @default(now()) @db.DateTime2
+
+  job          Job?                 @relation(fields: [JobId], references: [Id], onDelete: Cascade, onUpdate: NoAction)
+  position     Position?            @relation(fields: [PositionId], references: [Id], onDelete: Cascade, onUpdate: NoAction)
+  competencies RequiredCompetency[]
+
+  @@index([JobId])
+  @@index([PositionId])
+}
+
+model RequiredCompetency {
+  Id           String @id @default(uuid()) @db.UniqueIdentifier
+  SheetId      String @db.UniqueIdentifier
+  CompetencyId String @db.UniqueIdentifier
+  // Rang du niveau attendu (voir CompetencyLevel.Rank).
+  Level        Int
+
+  sheet      RequirementSheet @relation(fields: [SheetId], references: [Id], onDelete: Cascade, onUpdate: NoAction)
+  competency Competency       @relation(fields: [CompetencyId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([SheetId, CompetencyId])
+  @@index([CompetencyId])
 }
 
 /// Lot de competences soumis ensemble au validateur du referentiel.

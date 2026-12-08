@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min,
+  ValidateNested,
 } from 'class-validator';
 
 // Statuts qu'on peut demander par modification ; « pending » ne s'obtient qu'en
@@ -17,6 +18,19 @@ export class CompetencyLevelDto {
   @IsString()
   @MaxLength(500, { message: 'La description d’un niveau est limitée à 500 caractères' })
   description?: string;
+}
+
+// Une ligne de grille d'evaluation : ce qu'on observe et son poids.
+export class CriterionDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Chaque critère doit avoir un libellé' })
+  @MaxLength(150, { message: 'Un critère est limité à 150 caractères' })
+  label!: string;
+
+  @IsInt({ message: 'Le coefficient est un nombre entier' })
+  @Min(1, { message: 'Le coefficient va de 1 à 100' })
+  @Max(100, { message: 'Le coefficient va de 1 à 100' })
+  weight!: number;
 }
 
 export class CreateCompetencyDto {
@@ -49,6 +63,13 @@ export class CreateCompetencyDto {
   @ValidateNested({ each: true })
   @Type(() => CompetencyLevelDto)
   levels?: CompetencyLevelDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30, { message: 'Trente critères au maximum' })
+  @ValidateNested({ each: true })
+  @Type(() => CriterionDto)
+  criteria?: CriterionDto[];
 }
 
 export class UpdateCompetencyDto {
@@ -86,6 +107,13 @@ export class UpdateCompetencyDto {
   @ValidateNested({ each: true })
   @Type(() => CompetencyLevelDto)
   levels?: CompetencyLevelDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30, { message: 'Trente critères au maximum' })
+  @ValidateNested({ each: true })
+  @Type(() => CriterionDto)
+  criteria?: CriterionDto[];
 }
 
 export const SUBMISSION_DECISIONS = ['approved', 'returned', 'refused'] as const;
@@ -98,4 +126,39 @@ export class DecideSubmissionDto {
   @IsString()
   @MaxLength(1000, { message: 'Le motif est limité à 1000 caractères' })
   reason?: string;
+}
+
+export class RequiredCompetencyDto {
+  @IsUUID('all', { message: 'Compétence inconnue' })
+  competencyId!: string;
+
+  @IsInt({ message: 'Choisissez un niveau attendu' })
+  @Min(1, { message: 'Choisissez un niveau attendu' })
+  level!: number;
+}
+
+export class SaveRequirementsDto {
+  @IsArray()
+  @ArrayMaxSize(60, { message: 'Soixante compétences au maximum' })
+  @ValidateNested({ each: true })
+  @Type(() => RequiredCompetencyDto)
+  competencies!: RequiredCompetencyDto[];
+
+  @IsArray()
+  @ArrayMaxSize(20, { message: 'Vingt diplômes au maximum' })
+  @IsString({ each: true })
+  @MaxLength(200, { each: true, message: 'Un diplôme est limité à 200 caractères' })
+  diplomas!: string[];
+
+  @IsArray()
+  @ArrayMaxSize(20, { message: 'Vingt formations au maximum' })
+  @IsString({ each: true })
+  @MaxLength(200, { each: true, message: 'Une formation est limitée à 200 caractères' })
+  trainings!: string[];
+
+  @IsArray()
+  @ArrayMaxSize(30, { message: 'Trente critères au maximum' })
+  @ValidateNested({ each: true })
+  @Type(() => CriterionDto)
+  criteria!: CriterionDto[];
 }

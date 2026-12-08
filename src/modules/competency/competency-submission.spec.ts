@@ -17,6 +17,7 @@ function setup(options: { status?: string; drafts?: number; submittedBy?: string
       update: jest.fn(),
       delete: jest.fn(),
     },
+    requiredCompetency: { count: jest.fn(() => 0) },
     employee: { findUnique: jest.fn(() => null), findMany: jest.fn(() => []) },
     $transaction: jest.fn((run: (tx: unknown) => unknown) => run(prisma)),
   };

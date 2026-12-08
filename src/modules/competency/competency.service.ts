@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { CompetencyLevelDto, CreateCompetencyDto, UpdateCompetencyDto } from './competency.dto';
+import { criteriaJson, parseCriteria } from './criteria.util';
 
 export const DEFAULT_LEVELS = ['Débutant', 'Intermédiaire', 'Avancé', 'Expert'];
 
@@ -13,6 +14,7 @@ type CompetencyRow = {
   Description: string;
   Status: string;
   submission?: { Status: string; Reason: string } | null;
+  Criteria?: string;
   levels: { Rank: number; Label: string; Description: string }[];
 };
 
@@ -29,6 +31,7 @@ function shape(row: CompetencyRow) {
       row.Status === 'draft' && (row.submission?.Status === 'returned' || row.submission?.Status === 'refused')
         ? { decision: row.submission.Status, reason: row.submission.Reason }
         : null,
+    criteria: parseCriteria(row.Criteria),
     levels: [...row.levels]
       .sort((a, b) => a.Rank - b.Rank)
       .map((l) => ({ rank: l.Rank, label: l.Label, description: l.Description })),
@@ -97,6 +100,7 @@ export class CompetencyService {
         Category: dto.category.trim(),
         Description: dto.description?.trim() ?? '',
         CreatedBy: employeeId,
+        ...(dto.criteria && { Criteria: criteriaJson(dto.criteria) }),
         levels: { create: levelRows(dto.levels ?? DEFAULT_LEVELS.map((label) => ({ label }))) },
       },
       include: WITH_LEVELS,
@@ -139,6 +143,7 @@ export class CompetencyService {
         // Remise en brouillon : l'ancien motif de retour ne la concerne plus.
         ...(dto.status === 'draft' && { SubmissionId: null }),
         ...(levels && { levels: { deleteMany: {}, create: levels } }),
+        ...(dto.criteria && { Criteria: criteriaJson(dto.criteria) }),
         ModifiedBy: employeeId,
         ModifiedAt: new Date(),
       },
@@ -148,14 +153,18 @@ export class CompetencyService {
     return shape(row);
   }
 
-  // Rien n'utilise encore les competences : la suppression est possible. Des que
-  // les postes ou les profils les referencent (COM01-US03, COM02), refuser ici
-  // la suppression d'une competence utilisee et proposer de la rendre obsolete.
+  // Une competence exigee par un metier ou un poste ne se supprime pas : on la
+  // rend obsolete. A completer quand les profils employes la referenceront
+  // (COM02).
   async remove(id: string, canValidate = false) {
     const current = await this.findRaw(id);
     if (current.Status === 'pending') throw new BadRequestException(PENDING_MESSAGE);
     if (current.Status !== 'draft' && !canValidate) {
       throw new BadRequestException('Compétence approuvée : rendez-la obsolète plutôt que de la supprimer');
+    }
+    const used = await this.prisma.requiredCompetency.count({ where: { CompetencyId: id } });
+    if (used > 0) {
+      throw new BadRequestException(`Compétence exigée par ${used} métier(s) ou poste(s) : retirez-la d’abord ou rendez-la obsolète`);
     }
     await this.prisma.competency.delete({ where: { Id: id } });
     this.changed();
