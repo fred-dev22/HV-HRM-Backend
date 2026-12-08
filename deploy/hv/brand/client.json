@@ -10,6 +10,8 @@
   "modules": [
     "recruitment",
     "training",
-    "deadlines"
+    "deadlines",
+    "missions_expenses",
+    "time"
   ]
 }
