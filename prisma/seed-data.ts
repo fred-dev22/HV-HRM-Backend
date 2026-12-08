@@ -84,6 +84,7 @@ export const PERMISSIONS: { Code: string; Label: string; Module: string }[] = [
 
   // Module Competences et carrieres : meme principe, une seule permission.
   { Code: 'COMPETENCE_ACCES', Label: 'Accéder au module Compétences et carrières (tout faire)', Module: 'Compétences' },
+  { Code: 'COMPETENCE_VALIDER', Label: 'Valider le référentiel de compétences', Module: 'Compétences' },
 
   // Module Temps de travail (pointage, saisies de temps, heures supplementaires).
   // Meme principe que Recrutement : TEMPS_ACCES ouvre toute l'administration du
@@ -130,6 +131,8 @@ export const DIRECTEUR_RH_PERMISSIONS = [
   ...ADMIN_RH_PERMISSIONS,
   'ENTITE_APPROUVER', 'ENTITE_DESACTIVER',
   'EMPLOYE_PERMISSION_GERER', 'CATEGORIE_GERER',
+  // Approuve, retourne ou refuse le referentiel de competences soumis par la RH.
+  'COMPETENCE_VALIDER',
   // Suppression definitive (Lot I) — reservee au palier le plus eleve : plus
   // severe qu'une desactivation, non reversible depuis l'app.
   'CONGE_SUPPRIMER', 'MISSION_SUPPRIMER', 'FRAIS_SUPPRIMER', 'EMPLOYE_SUPPRIMER', 'ENTITE_SUPPRIMER',

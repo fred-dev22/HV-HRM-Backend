@@ -3,7 +3,9 @@ import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength, ValidateNested,
 } from 'class-validator';
 
-export const COMPETENCY_STATUSES = ['active', 'obsolete'] as const;
+// Statuts qu'on peut demander par modification ; « pending » ne s'obtient qu'en
+// soumettant le lot (voir CompetencySubmissionService).
+export const COMPETENCY_STATUSES = ['draft', 'active', 'obsolete'] as const;
 
 export class CompetencyLevelDto {
   @IsString()
@@ -84,4 +86,16 @@ export class UpdateCompetencyDto {
   @ValidateNested({ each: true })
   @Type(() => CompetencyLevelDto)
   levels?: CompetencyLevelDto[];
+}
+
+export const SUBMISSION_DECISIONS = ['approved', 'returned', 'refused'] as const;
+
+export class DecideSubmissionDto {
+  @IsIn(SUBMISSION_DECISIONS, { message: 'Décision inconnue' })
+  decision!: (typeof SUBMISSION_DECISIONS)[number];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000, { message: 'Le motif est limité à 1000 caractères' })
+  reason?: string;
 }

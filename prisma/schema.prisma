@@ -2424,17 +2424,38 @@ model Competency {
   Name        String @db.NVarChar(150)
   Category    String @db.NVarChar(80)
   Description String @default("") @db.NVarChar(1000)
-  // Status: active | obsolete
-  Status      String @default("active") @db.NVarChar(10)
+  // Status: draft | pending | active | obsolete
+  Status      String @default("draft") @db.NVarChar(10)
+  // Dernier lot soumis a validation qui contenait la competence (COM01-US02).
+  SubmissionId String? @db.UniqueIdentifier
 
   CreatedBy  String    @db.UniqueIdentifier
   CreatedAt  DateTime  @default(now()) @db.DateTime2
   ModifiedBy String?   @db.UniqueIdentifier
   ModifiedAt DateTime? @db.DateTime2
 
-  levels CompetencyLevel[]
+  levels     CompetencyLevel[]
+  submission CompetencySubmission? @relation(fields: [SubmissionId], references: [Id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([Category])
+  @@index([Status])
+}
+
+/// Lot de competences soumis ensemble au validateur du referentiel.
+model CompetencySubmission {
+  Id     String @id @default(uuid()) @db.UniqueIdentifier
+  // Status: pending | approved | returned | refused | cancelled
+  Status String @default("pending") @db.NVarChar(10)
+  // Motif saisi au retour ou au refus.
+  Reason String @default("") @db.NVarChar(1000)
+
+  SubmittedBy String    @db.UniqueIdentifier
+  SubmittedAt DateTime  @default(now()) @db.DateTime2
+  DecidedBy   String?   @db.UniqueIdentifier
+  DecidedAt   DateTime? @db.DateTime2
+
+  competencies Competency[]
+
   @@index([Status])
 }
 
