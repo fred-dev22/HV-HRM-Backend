@@ -90,25 +90,44 @@ export interface ComputedWeek {
 // origine (une paire inchangee la garde, une paire nouvelle est "corrigee").
 export function correctedPunches(dateKey: string, sent: NonNullable<WeekDayDto['Punches']>, current: DayPunch[]): DayPunch[] {
   const label = frShort(dateKey);
+  // Paires d'origine deja rattachees a une paire envoyee (une paire d'origine ne sert qu'une fois).
+  const taken = new Set<number>();
+  const built = sent
+    .filter((p) => p.Start || p.End)
+    .map((p) => {
+      const punch: DayPunch = { start: p.Start ?? null, end: p.End ?? null, nextDay: !!p.NextDay && !!p.End, source: 'Corrected' };
+      if (punch.start && punch.end && !punch.nextDay && punch.end <= punch.start) {
+        throw new BadRequestException(`${label} : la sortie doit être après l'entrée (ou à saisir en sortie du lendemain)`);
+      }
+      const sameAt = current.findIndex((c, i) => !taken.has(i) && samePunch(c, punch));
+      const same = sameAt >= 0 ? sameAt : current.findIndex((c) => samePunch(c, punch));
+      if (same >= 0) taken.add(same);
+      return { punch, same };
+    });
   const punches = sortPunches(
-    sent
-      .filter((p) => p.Start || p.End)
-      .map((p) => {
-        const punch: DayPunch = { start: p.Start ?? null, end: p.End ?? null, nextDay: !!p.NextDay && !!p.End, source: 'Corrected' };
-        if (punch.start && punch.end && !punch.nextDay && punch.end <= punch.start) {
-          throw new BadRequestException(`${label} : la sortie doit être après l'entrée (ou à saisir en sortie du lendemain)`);
-        }
-        const same = current.find((c) => samePunch(c, punch));
-        if (same) return { ...punch, source: same.source, ...(same.onSite === undefined ? {} : { onSite: same.onSite }) };
-        // Corriger une periode hors site la laisse hors site.
-        const interval = intervalOf(punch, dateKey);
-        const remote = current.some((c) => {
-          if (isOnSite(c)) return false;
-          const other = intervalOf(c, dateKey);
-          return interval && other ? interval.start < other.end && other.start < interval.end : c.start === punch.start;
-        });
-        return remote ? { ...punch, onSite: false } : punch;
-      }),
+    built.map(({ punch, same }) => {
+      if (same >= 0) {
+        const c = current[same]!;
+        return { ...punch, source: c.source, ...(c.origin ? { origin: c.origin } : {}), ...(c.onSite === undefined ? {} : { onSite: c.onSite }) };
+      }
+      // Paire modifiee : elle garde l'origine de la paire qu'elle remplace (meme entree ou meme
+      // sortie d'abord, sinon la premiere paire restante), l'ecran la marque d'un crayon.
+      const free = current.map((c, i) => i).filter((i) => !taken.has(i));
+      const match =
+        free.find((i) => (punch.start && current[i]!.start === punch.start) || (punch.end && current[i]!.end === punch.end)) ?? free[0];
+      const replaced = match === undefined ? undefined : current[match];
+      if (match !== undefined) taken.add(match);
+      const origin = replaced ? (replaced.origin ?? (replaced.source === 'Corrected' ? undefined : replaced.source)) : undefined;
+      const modified: DayPunch = origin ? { ...punch, origin } : punch;
+      // Corriger une periode hors site la laisse hors site.
+      const interval = intervalOf(punch, dateKey);
+      const remote = current.some((c) => {
+        if (isOnSite(c)) return false;
+        const other = intervalOf(c, dateKey);
+        return interval && other ? interval.start < other.end && other.start < interval.end : c.start === punch.start;
+      });
+      return remote ? { ...modified, onSite: false } : modified;
+    }),
   );
   const intervals = punches.map((p) => intervalOf(p, dateKey)).filter((i) => i !== null);
   for (let i = 1; i < intervals.length; i++) {

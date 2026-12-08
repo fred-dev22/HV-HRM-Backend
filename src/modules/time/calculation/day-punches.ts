@@ -12,6 +12,9 @@ export interface DayPunch {
   // La sortie a lieu le lendemain.
   nextDay: boolean;
   source: PunchSource;
+  // Origine d'une paire corrigee a la validation (source = 'Corrected') : la pointeuse, la saisie ou
+  // l'import dont elle vient. Sert a l'affichage seulement, jamais au calcul.
+  origin?: PunchSource;
   // false : travail hors du site (aucun trajet retire). Absent : voir isOnSite.
   onSite?: boolean;
 }

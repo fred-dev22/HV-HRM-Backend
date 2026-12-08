@@ -47,6 +47,22 @@ describe('corrections envoyees par l ecran', () => {
     expect(result.map((p) => [p.start, p.source])).toEqual([['07:00', 'Morpho'], ['13:00', 'Corrected']]);
   });
 
+  it('une paire modifiee garde l origine de la paire remplacee, sans changer sa source de calcul', () => {
+    const manual = [{ ...punch('08:00', '12:00'), source: 'Manual' as const }];
+    const [edited] = correctedPunches(DAY, [{ Start: '08:00', End: '12:30' }], manual);
+    expect(edited).toMatchObject({ start: '08:00', end: '12:30', source: 'Corrected', origin: 'Manual' });
+    // Corrigee une seconde fois, elle garde la meme origine ; inchangee, elle la garde aussi.
+    const [again] = correctedPunches(DAY, [{ Start: '08:00', End: '13:00' }], [edited!]);
+    expect(again).toMatchObject({ source: 'Corrected', origin: 'Manual' });
+    const [kept] = correctedPunches(DAY, [{ Start: '08:00', End: '12:30' }], [edited!]);
+    expect(kept).toMatchObject({ source: 'Corrected', origin: 'Manual' });
+  });
+
+  it('une paire ajoutee sans paire a remplacer n a pas d origine', () => {
+    const [added] = correctedPunches(DAY, [{ Start: '13:00', End: '17:00' }], []);
+    expect(added!.origin).toBeUndefined();
+  });
+
   it('refuse un chevauchement et une sortie avant l entree', () => {
     expect(() => correctedPunches(DAY, [{ Start: '07:00', End: '12:00' }, { Start: '11:00', End: '17:00' }], [])).toThrow(BadRequestException);
     expect(() => correctedPunches(DAY, [{ Start: '17:00', End: '08:00' }], [])).toThrow(BadRequestException);

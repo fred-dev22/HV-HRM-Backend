@@ -1046,7 +1046,7 @@ export class TimeEntryService {
     const page = q.Page ?? 1;
     const limit = q.Limit ?? 50;
     const [data, total, sum] = await Promise.all([
-      this.prisma.timeManualEntry.findMany({ where, include: INCLUDE, orderBy: [{ Date: 'desc' }, { CreatedAt: 'desc' }], skip: (page - 1) * limit, take: limit }),
+      this.prisma.timeManualEntry.findMany({ where, include: INCLUDE, orderBy: [{ CreatedAt: 'desc' }, { Id: 'desc' }], skip: (page - 1) * limit, take: limit }),
       this.prisma.timeManualEntry.count({ where }),
       this.prisma.timeManualEntry.aggregate({ where, _sum: { Hours: true } }),
     ]);
