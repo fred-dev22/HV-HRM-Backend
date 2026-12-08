@@ -9,7 +9,13 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   constructor() {
-    super({ adapter: new PrismaMssql(process.env.DATABASE_URL as string) });
+    // Delais de transaction relevés (defaut Prisma : 2 s d'attente, 5 s d'execution) :
+    // pendant un import en masse, les rafraichissements temps reel des autres ecrans
+    // occupent les connexions et la creation suivante echouait en P2028.
+    super({
+      adapter: new PrismaMssql(process.env.DATABASE_URL as string),
+      transactionOptions: { maxWait: 20000, timeout: 30000 },
+    });
   }
 
   async onModuleInit() {

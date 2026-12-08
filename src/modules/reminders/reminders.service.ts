@@ -101,6 +101,8 @@ export class RemindersService {
     const cdd = await this.prisma.employee.findMany({
       where: {
         IsDeleted: false,
+        // Le compte d'amorcage ("Admin ...") n'est pas une personne : jamais d'anniversaire ni d'echeance.
+        IsSystem: false,
         Status: { not: 'Inactive' },
         ContractType: 'FixedTerm',
         TerminationDate: { gte: winStart, lte: winEnd },
@@ -133,6 +135,8 @@ export class RemindersService {
     const interns = await this.prisma.employee.findMany({
       where: {
         IsDeleted: false,
+        // Le compte d'amorcage ("Admin ...") n'est pas une personne : jamais d'anniversaire ni d'echeance.
+        IsSystem: false,
         Status: { not: 'Inactive' },
         ContractType: 'Internship',
         TerminationDate: { gte: winStart, lte: winEnd },
@@ -165,6 +169,8 @@ export class RemindersService {
     const people = await this.prisma.employee.findMany({
       where: {
         IsDeleted: false,
+        // Le compte d'amorcage ("Admin ...") n'est pas une personne : jamais d'anniversaire ni d'echeance.
+        IsSystem: false,
         Status: { not: 'Inactive' },
         ...unitWhere,
       },
