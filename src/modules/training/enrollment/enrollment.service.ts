@@ -1,3 +1,4 @@
+import { NotificationService } from '../../notification/notification.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
@@ -62,7 +63,10 @@ export function shapeEnrollment(row: EnrollmentRow) {
 
 @Injectable()
 export class EnrollmentService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationService,
+  ) {}
 
   private async findRaw(id: string) {
     const row = await this.prisma.trainingEnrollment.findUnique({ where: { Id: id } });
@@ -131,7 +135,25 @@ export class EnrollmentService {
       });
       return created.Id;
     });
-    return this.findShaped(id);
+    const shaped = await this.findShaped(id);
+    // Temps reel : la liste des inscriptions de la RH et l'espace de l'employe se
+    // mettent a jour tout de suite ; la RH recoit une notification.
+    this.notifications.broadcastData('training');
+    {
+      void this.notifications
+        .notifyEmployeesWithPermission(
+          'FORMATION_ACCES',
+          {
+            type: 'system',
+            title: "Nouvelle demande d'inscription",
+            message: `${shaped.employeeName} · ${shaped.courseTitle}`,
+            href: '/hr/training/enrollments',
+          },
+          requesterId,
+        )
+        .catch(() => {});
+    }
+    return shaped;
   }
 
   // Ne change le statut que depuis un statut de depart autorise : approuver
@@ -151,7 +173,21 @@ export class EnrollmentService {
         ModifiedAt: new Date(),
       },
     });
-    return this.findShaped(id);
+    const shaped = await this.findShaped(id);
+    this.notifications.broadcastData('training');
+    // L'employe est prevenu de la decision sur sa demande.
+    if (to === 'Approved' || to === 'Rejected') {
+      void this.notifications
+        .create({
+          employeeId: row.EmployeeId,
+          type: 'system',
+          title: to === 'Approved' ? 'Inscription confirmée' : 'Inscription refusée',
+          message: shaped.courseTitle,
+          href: '/employee/training',
+        })
+        .catch(() => {});
+    }
+    return shaped;
   }
 
   approve(id: string, employeeId: string) {

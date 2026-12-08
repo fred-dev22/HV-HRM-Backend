@@ -4,7 +4,16 @@ import { SessionService } from './session/session.service';
 import { BudgetService } from './budget/budget.service';
 import { ProviderService } from './provider/provider.service';
 import { CourseService } from './course/course.service';
+
 import { addMonthsUtc, nextDecemberFirst } from './training.constants';
+
+// Notifications : sans effet dans ces tests (aucun employe a prevenir).
+const notificationsStub = {
+  broadcastData: () => undefined,
+  notifyAllEmployees: () => Promise.resolve(0),
+  notifyEmployeesWithPermission: () => Promise.resolve(0),
+  create: () => Promise.resolve({}),
+}
 
 // Regles metier du module Formation, testees sur des services branches a un
 // faux Prisma (aucune base requise).
@@ -46,7 +55,7 @@ describe('EnrollmentService.create', () => {
     prisma.employee.findUnique.mockResolvedValue(employee);
     prisma.trainingEnrollment.create.mockResolvedValue({ Id: 'enr' });
     prisma.trainingEnrollment.findUniqueOrThrow.mockResolvedValue(shapedEnrollmentRow('Requested'));
-    return { service: new EnrollmentService(prisma as any), prisma };
+    return { service: new EnrollmentService(prisma as any, notificationsStub as any), prisma };
   }
   const session = (over: object = {}) => ({
     Id: 'ses', IsDeleted: false, Status: 'Scheduled', Capacity: 2, enrollments: [], ...over,
@@ -114,7 +123,7 @@ describe('EnrollmentService transitions', () => {
     const prisma = fakePrisma();
     prisma.trainingEnrollment.findUnique.mockResolvedValue({ Id: 'enr', Status: status, HotScore: null, ColdScore: null });
     prisma.trainingEnrollment.findUniqueOrThrow.mockResolvedValue(shapedEnrollmentRow('Approved'));
-    return { service: new EnrollmentService(prisma as any), prisma };
+    return { service: new EnrollmentService(prisma as any, notificationsStub as any), prisma };
   }
 
   it.each([
@@ -157,7 +166,7 @@ describe('EnrollmentService transitions', () => {
   it('inscription inconnue : 404', async () => {
     const prisma = fakePrisma();
     prisma.trainingEnrollment.findUnique.mockResolvedValue(null);
-    await expect(new EnrollmentService(prisma as any).approve('x', 'me')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(new EnrollmentService(prisma as any, notificationsStub as any).approve('x', 'me')).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 
@@ -166,7 +175,7 @@ describe('EnrollmentService evaluations', () => {
     const prisma = fakePrisma();
     prisma.trainingEnrollment.findUnique.mockResolvedValue({ Id: 'enr', HotScore: null, ColdScore: null, ...row });
     prisma.trainingEnrollment.findUniqueOrThrow.mockResolvedValue(shapedEnrollmentRow('Attended'));
-    return { service: new EnrollmentService(prisma as any), prisma };
+    return { service: new EnrollmentService(prisma as any, notificationsStub as any), prisma };
   }
 
   it('evaluation a chaud : programme l evaluation a froid 3 mois plus tard', async () => {
@@ -224,7 +233,7 @@ describe('SessionService', () => {
       Mode: 'InPerson', Location: 'Salle A', MeetingLink: null, TrainerName: 'Hery', Status: 'Scheduled', Capacity: 8,
       course: { Id: 'crs', Title: 'Excel' }, enrollments: [{ Status: 'Approved' }, { Status: 'Rejected' }],
     });
-    return { service: new SessionService(prisma as any), prisma };
+    return { service: new SessionService(prisma as any, notificationsStub as any), prisma };
   }
 
   it('planifie une session, calcule le code et l effectif', async () => {
@@ -265,7 +274,7 @@ describe('SessionService', () => {
     for (const status of ['Done', 'Cancelled']) {
       const prisma = fakePrisma();
       prisma.trainingSession.findUnique.mockResolvedValue({ Id: 'ses', IsDeleted: false, Status: status });
-      const service = new SessionService(prisma as any);
+      const service = new SessionService(prisma as any, notificationsStub as any);
       await expect(service.cancel('ses', 'me')).rejects.toThrow(/plus planifiée/);
       await expect(service.markDone('ses', 'me')).rejects.toThrow(/plus planifiée/);
     }
@@ -278,7 +287,7 @@ describe('SessionService', () => {
       Id: 'ses', ReferenceCode: 'SES001', CourseId: 'crs', ScheduledAt: new Date(), EndAt: new Date(), Mode: 'InPerson',
       Location: 'A', MeetingLink: null, TrainerName: 'H', Status: 'Cancelled', Capacity: 8, course: { Id: 'crs', Title: 'E' }, enrollments: [],
     });
-    const result = await new SessionService(prisma as any).cancel('ses', 'me');
+    const result = await new SessionService(prisma as any, notificationsStub as any).cancel('ses', 'me');
     expect(prisma.$transaction).toHaveBeenCalled();
     expect(prisma.trainingEnrollment.updateMany).toHaveBeenCalledWith({
       where: { SessionId: 'ses', Status: { in: ['Requested', 'Approved'] } },

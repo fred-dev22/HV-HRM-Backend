@@ -1,3 +1,4 @@
+import { NotificationService } from '../../notification/notification.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { nextReferenceCode, withReferenceCodeRetry } from '../../recruitment/recruitment.util';
@@ -45,7 +46,10 @@ export function shapeSession(row: SessionRow) {
 
 @Injectable()
 export class SessionService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationService,
+  ) {}
 
   private async findRaw(id: string) {
     const row = await this.prisma.trainingSession.findUnique({ where: { Id: id } });
@@ -62,6 +66,22 @@ export class SessionService {
       orderBy: { ScheduledAt: 'desc' },
     });
     return rows.map(shapeSession);
+  }
+
+  // Formations lancees (sessions planifiees a venir), avec l'etat de
+  // l'inscription de l'employe courant — pour son espace personnel.
+  async findUpcomingForEmployee(employeeId: string) {
+    const startOfToday = new Date();
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    const rows = await this.prisma.trainingSession.findMany({
+      where: { IsDeleted: false, Status: 'Scheduled', ScheduledAt: { gte: startOfToday } },
+      include: { course: { select: { Id: true, Title: true } }, enrollments: { select: { Status: true, EmployeeId: true } } },
+      orderBy: { ScheduledAt: 'asc' },
+    });
+    return rows.map((row) => {
+      const mine = row.enrollments.find((e) => e.EmployeeId === employeeId && e.Status !== 'Cancelled' && e.Status !== 'Rejected');
+      return { ...shapeSession(row), myEnrollmentStatus: mine?.Status };
+    });
   }
 
   async findOne(id: string) {
@@ -118,6 +138,15 @@ export class SessionService {
         include: INCLUDE,
       }),
     );
+    // Formation lancee : tous les employes sont prevenus (cloche + badge du menu).
+    const day = start.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    void this.notifications
+      .notifyAllEmployees(
+        { type: 'system', title: 'Nouvelle formation planifiée', message: `${row.course?.Title ?? 'Formation'} · le ${day}`, href: '/employee/training' },
+        employeeId,
+      )
+      .catch(() => {});
+    this.notifications.broadcastData('training');
     return shapeSession(row);
   }
 

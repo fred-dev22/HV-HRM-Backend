@@ -1,3 +1,4 @@
+import { NotificationService } from '../../notification/notification.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -27,6 +28,7 @@ export class JobOfferService {
     private readonly notify: RecruitmentNotifyService,
     private readonly attachments: RecruitmentAttachmentService,
     private readonly dispatch: DistributionDispatchService,
+    private readonly notifications: NotificationService,
   ) {}
 
   private async findRaw(id: string) {
@@ -145,6 +147,13 @@ export class JobOfferService {
       include: INCLUDE,
     });
     this.notify.broadcast();
+    // Tous les employes sont prevenus (cloche + badge du menu) ; ne bloque jamais la publication.
+    void this.notifications
+      .notifyAllEmployees(
+        { type: 'recruitment', title: "Nouvelle offre d'emploi", message: `${row.Title} · ${row.EntityName}`, href: '/employee/internal-applications' },
+        employeeId,
+      )
+      .catch(() => {});
     // Fire-and-forget : ne bloque jamais la reponse HTTP, ne peut pas
     // annuler la publication (voir DistributionDispatchService).
     void this.dispatch.dispatchForOffer(row.Id, 'Publish').catch(() => {});
