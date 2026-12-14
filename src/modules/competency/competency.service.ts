@@ -153,9 +153,8 @@ export class CompetencyService {
     return shape(row);
   }
 
-  // Une competence exigee par un metier ou un poste ne se supprime pas : on la
-  // rend obsolete. A completer quand les profils employes la referenceront
-  // (COM02).
+  // Une competence exigee par un metier ou un poste, ou presente dans le profil
+  // d'un collaborateur, ne se supprime pas : on la rend obsolete.
   async remove(id: string, canValidate = false) {
     const current = await this.findRaw(id);
     if (current.Status === 'pending') throw new BadRequestException(PENDING_MESSAGE);
@@ -165,6 +164,12 @@ export class CompetencyService {
     const used = await this.prisma.requiredCompetency.count({ where: { CompetencyId: id } });
     if (used > 0) {
       throw new BadRequestException(`Compétence exigée par ${used} métier(s) ou poste(s) : retirez-la d’abord ou rendez-la obsolète`);
+    }
+    const inProfiles =
+      (await this.prisma.competencyEvaluationLine.count({ where: { CompetencyId: id } })) +
+      (await this.prisma.employeeAchievement.count({ where: { CompetencyId: id } }));
+    if (inProfiles > 0) {
+      throw new BadRequestException('Compétence présente dans des profils ou des évaluations : rendez-la obsolète');
     }
     await this.prisma.competency.delete({ where: { Id: id } });
     this.changed();

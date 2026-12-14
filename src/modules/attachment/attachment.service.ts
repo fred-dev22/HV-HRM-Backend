@@ -5,6 +5,7 @@ import { LocalStorageService } from './local-storage.service';
 import { SharePointService } from './sharepoint.service';
 import { StorageSettingsService } from './storage-settings.service';
 import type { AttachmentEntityType } from './dto/upload-attachment.dto';
+import { collaboratorScope } from '../../common/utils/team-scope.util';
 
 // Pieces jointes d'un email (voir MailService.send). Le contenu est en base64,
 // tel que l'attend Microsoft Graph (fileAttachment.contentBytes).
@@ -143,6 +144,9 @@ export class AttachmentService {
     MissionOrder: { all: 'MISSION_VOIR_TOUT', team: 'MISSION_VOIR_EQUIPE' },
     ExpenseReport: { all: 'FRAIS_VOIR_TOUT', team: 'FRAIS_VOIR_EQUIPE' },
     ExpenseLine: { all: 'FRAIS_VOIR_TOUT', team: 'FRAIS_VOIR_EQUIPE' },
+    // Justificatif d'un diplome : la RH, son titulaire (et son manager, voir
+    // assertCanAccess).
+    EmployeeAchievement: { all: 'COMPETENCE_ACCES', team: 'COMPETENCE_ACCES' },
   };
 
   // Retrouve les employes ayant la main sur le document portant la piece
@@ -166,6 +170,16 @@ export class AttachmentService {
         throw new NotFoundException("Le document lié à cette pièce jointe est introuvable");
       }
       return [leave.EmployeeId, leave.CreatedBy];
+    }
+    if (entityType === 'EmployeeAchievement') {
+      const achievement = await this.prisma.employeeAchievement.findUnique({
+        where: { Id: entityId },
+        select: { EmployeeId: true },
+      });
+      if (!achievement) {
+        throw new NotFoundException("Le document lié à cette pièce jointe est introuvable");
+      }
+      return [achievement.EmployeeId];
     }
     const owner =
       entityType === 'MissionOrder'
@@ -214,6 +228,13 @@ export class AttachmentService {
     }
     const ownerEmployeeIds = await this.findOwnerEmployeeIds(entityType, entityId);
     if (!ownerEmployeeIds.includes(requesterEmployeeId)) {
+      // Pas de permission "equipe" pour les profils : le manager est reconnu par
+      // son equipe elle-meme.
+      if (entityType === 'EmployeeAchievement') {
+        const team = await collaboratorScope(this.prisma, requesterEmployeeId);
+        const inTeam = await this.prisma.employee.count({ where: { Id: { in: ownerEmployeeIds }, OR: team.or } });
+        if (inTeam > 0) return;
+      }
       throw new ForbiddenException(
         "Vous n'avez pas accès aux pièces jointes de ce document",
       );

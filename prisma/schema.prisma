@@ -267,6 +267,8 @@ model Employee {
 
   // Back-relations — units/records this employee manages or authored
   organizationUnitsManaged  OrganizationUnit[] @relation("OrganizationUnitManager")
+  competencyEvaluations     CompetencyEvaluation[] @relation("CompetencyEvaluationEmployee")
+  achievements              EmployeeAchievement[]  @relation("EmployeeAchievementEmployee")
   organizationUnitsCreated  OrganizationUnit[] @relation("OrganizationUnitCreatedBy")
   organizationUnitsModified OrganizationUnit[] @relation("OrganizationUnitModifiedBy")
 
@@ -2438,8 +2440,10 @@ model Competency {
   ModifiedBy String?   @db.UniqueIdentifier
   ModifiedAt DateTime? @db.DateTime2
 
-  levels     CompetencyLevel[]
-  requiredBy RequiredCompetency[]
+  levels          CompetencyLevel[]
+  requiredBy      RequiredCompetency[]
+  evaluationLines CompetencyEvaluationLine[]
+  achievements    EmployeeAchievement[]
   submission CompetencySubmission? @relation(fields: [SubmissionId], references: [Id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([Category])
@@ -2480,6 +2484,97 @@ model RequiredCompetency {
   competency Competency       @relation(fields: [CompetencyId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([SheetId, CompetencyId])
+  @@index([CompetencyId])
+}
+
+/// Campagne d'evaluation des competences (COM02-US02).
+model CompetencyCampaign {
+  Id        String   @id @default(uuid()) @db.UniqueIdentifier
+  Name      String   @db.NVarChar(150)
+  StartDate DateTime @db.Date
+  EndDate   DateTime @db.Date
+  // Status: draft | open | closed
+  Status    String   @default("draft") @db.NVarChar(10)
+  // Population : all | units (entites et leurs sous-entites) | jobs (metiers).
+  ScopeType String   @default("all") @db.NVarChar(10)
+  ScopeIds  String   @default("[]") @db.NVarChar(Max)
+  // Modele d'evaluation : competences exigees par le poste et/ou liste choisie,
+  // plus les consignes affichees aux participants.
+  UsePositionRequirements Boolean @default(true)
+  ExtraCompetencyIds      String  @default("[]") @db.NVarChar(Max)
+  Instructions            String  @default("") @db.NVarChar(1000)
+
+  CreatedBy  String    @db.UniqueIdentifier
+  CreatedAt  DateTime  @default(now()) @db.DateTime2
+  LaunchedAt DateTime? @db.DateTime2
+
+  evaluations CompetencyEvaluation[]
+}
+
+/// Evaluation d'un collaborateur : dans une campagne, ou revue individuelle
+/// (entretien professionnel) quand CampaignId est vide. Le profil de
+/// competences se deduit des evaluations confirmees.
+model CompetencyEvaluation {
+  Id         String  @id @default(uuid()) @db.UniqueIdentifier
+  CampaignId String? @db.UniqueIdentifier
+  EmployeeId String  @db.UniqueIdentifier
+  // Status: todo | draft | submitted | confirmed
+  Status     String  @default("todo") @db.NVarChar(10)
+
+  SelfComment    String    @default("") @db.NVarChar(1000)
+  ManagerComment String    @default("") @db.NVarChar(1000)
+  SubmittedAt    DateTime? @db.DateTime2
+  ConfirmedBy    String?   @db.UniqueIdentifier
+  ConfirmedAt    DateTime? @db.DateTime2
+  CreatedAt      DateTime  @default(now()) @db.DateTime2
+
+  campaign CompetencyCampaign?        @relation(fields: [CampaignId], references: [Id], onDelete: Cascade, onUpdate: NoAction)
+  employee Employee                   @relation("CompetencyEvaluationEmployee", fields: [EmployeeId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
+  lines    CompetencyEvaluationLine[]
+
+  @@index([CampaignId])
+  @@index([EmployeeId])
+  @@index([Status])
+}
+
+model CompetencyEvaluationLine {
+  Id             String @id @default(uuid()) @db.UniqueIdentifier
+  EvaluationId   String @db.UniqueIdentifier
+  CompetencyId   String @db.UniqueIdentifier
+  ExpectedLevel  Int?
+  SelfLevel      Int?
+  SelfComment    String @default("") @db.NVarChar(1000)
+  ManagerLevel   Int?
+  ManagerComment String @default("") @db.NVarChar(1000)
+
+  evaluation CompetencyEvaluation @relation(fields: [EvaluationId], references: [Id], onDelete: Cascade, onUpdate: NoAction)
+  competency Competency           @relation(fields: [CompetencyId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([EvaluationId, CompetencyId])
+  @@index([CompetencyId])
+}
+
+/// Experience ou projet, diplome ou certification, ajoutes par le
+/// collaborateur a son profil (COM02-US01). Justificatif : piece jointe
+/// EmployeeAchievement.
+model EmployeeAchievement {
+  Id           String    @id @default(uuid()) @db.UniqueIdentifier
+  EmployeeId   String    @db.UniqueIdentifier
+  // Kind: experience | diploma
+  Kind         String    @db.NVarChar(12)
+  Title        String    @db.NVarChar(200)
+  Organization String    @default("") @db.NVarChar(200)
+  Description  String    @default("") @db.NVarChar(1000)
+  StartDate    DateTime? @db.Date
+  EndDate      DateTime? @db.Date
+  ValidUntil   DateTime? @db.Date
+  CompetencyId String?   @db.UniqueIdentifier
+  CreatedAt    DateTime  @default(now()) @db.DateTime2
+
+  employee   Employee    @relation("EmployeeAchievementEmployee", fields: [EmployeeId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
+  competency Competency? @relation(fields: [CompetencyId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([EmployeeId])
   @@index([CompetencyId])
 }
 

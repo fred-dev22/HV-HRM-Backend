@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min,
-  ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID,
+  Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 
 // Statuts qu'on peut demander par modification ; « pending » ne s'obtient qu'en
@@ -161,4 +161,111 @@ export class SaveRequirementsDto {
   @ValidateNested({ each: true })
   @Type(() => CriterionDto)
   criteria!: CriterionDto[];
+}
+
+export const ACHIEVEMENT_KINDS = ['experience', 'diploma'] as const;
+
+export class AchievementDto {
+  @IsIn(ACHIEVEMENT_KINDS, { message: 'Type inconnu' })
+  kind!: (typeof ACHIEVEMENT_KINDS)[number];
+
+  @IsString()
+  @IsNotEmpty({ message: 'L’intitulé est requis' })
+  @MaxLength(200, { message: 'L’intitulé est limité à 200 caractères' })
+  title!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  organization?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000, { message: 'La description est limitée à 1000 caractères' })
+  description?: string;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Date de début invalide' })
+  startDate?: string | null;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Date de fin invalide' })
+  endDate?: string | null;
+
+  @IsOptional()
+  @IsDateString({}, { message: 'Date de validité invalide' })
+  validUntil?: string | null;
+
+  @IsOptional()
+  @IsUUID('all', { message: 'Compétence inconnue' })
+  competencyId?: string | null;
+}
+
+export class EvaluationLineDto {
+  @IsUUID('all')
+  id!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  level?: number | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000, { message: 'Un commentaire est limité à 1000 caractères' })
+  comment?: string;
+}
+
+export class SaveEvaluationDto {
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => EvaluationLineDto)
+  lines!: EvaluationLineDto[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000, { message: 'Un commentaire est limité à 1000 caractères' })
+  comment?: string;
+
+  // Auto-evaluation : vrai pour la transmettre au manager, sinon brouillon.
+  @IsOptional()
+  @IsBoolean()
+  submit?: boolean;
+}
+
+export const CAMPAIGN_SCOPES = ['all', 'units', 'jobs'] as const;
+
+export class CampaignDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Le nom est requis' })
+  @MaxLength(150, { message: 'Le nom est limité à 150 caractères' })
+  name!: string;
+
+  @IsDateString({}, { message: 'Date de début invalide' })
+  startDate!: string;
+
+  @IsDateString({}, { message: 'Date de fin invalide' })
+  endDate!: string;
+
+  @IsIn(CAMPAIGN_SCOPES, { message: 'Population inconnue' })
+  scopeType!: (typeof CAMPAIGN_SCOPES)[number];
+
+  @IsArray()
+  @IsUUID('all', { each: true })
+  scopeIds!: string[];
+
+  @IsBoolean()
+  usePositionRequirements!: boolean;
+
+  @IsArray()
+  @ArrayMaxSize(60)
+  @IsUUID('all', { each: true })
+  extraCompetencyIds!: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000, { message: 'Les consignes sont limitées à 1000 caractères' })
+  instructions?: string;
 }
