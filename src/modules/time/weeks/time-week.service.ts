@@ -34,7 +34,7 @@ export type WeekStatus = 'Open' | 'Controlled' | 'Validated';
 const toDate = (key: string) => new Date(`${key}T00:00:00Z`);
 const keyOf = (d: Date) => d.toISOString().slice(0, 10);
 const todayKey = () => new Date().toISOString().slice(0, 10);
-const TAKEN_LEAVE_STATUSES = ['Approved', 'Registered', 'Done', 'Regularized'];
+const TAKEN_LEAVE_STATUSES = ['Approved', 'Consumed', 'Registered', 'Done', 'Regularized'];
 
 // Numero de semaine ISO (la semaine 1 contient le premier jeudi de l'annee).
 export function isoWeekNumber(monday: string): number {

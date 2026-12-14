@@ -53,6 +53,7 @@ const OVERLAPPING_STATUSES = [
   'InApprovalN3',
   'InApprovalN4',
   'Approved',
+  'Consumed',
   'Registered',
   'Done',
 ];
@@ -794,6 +795,7 @@ export class LeaveRequestService {
   // retournee, annulee) restent supprimables definitivement.
   private static readonly APPROVED_LINEAGE = [
     'Approved',
+    'Consumed',
     'Registered',
     'Done',
     'Regularized',
@@ -974,7 +976,7 @@ export class LeaveRequestService {
     ];
     if (withApprovedThisMonth) {
       or.push({
-        Status: { in: ['Approved', 'Registered', 'Done', 'Regularized'] },
+        Status: { in: ['Approved', 'Consumed', 'Registered', 'Done', 'Regularized'] },
         OR: [{ ModifiedAt: { gte: monthStart } }, { ModifiedAt: null, CreatedAt: { gte: monthStart } }],
       });
     }
@@ -1022,7 +1024,7 @@ export class LeaveRequestService {
   // (CONGE_VOIR_TOUT), team (CONGE_VOIR_EQUIPE) ou mine. Memes regles de
   // filtre que l'ecran avant la pagination :
   //  - Pending = toutes les etapes en cours de validation
-  //  - Consumed = approuvee dont la date de fin est passee
+  //  - Consumed = conge pris (statut Consumed) ou approuvee dont la date de fin est passee
   //  - Approved = approuvee a venir ou en cours
   async findPage(
     scope: 'all' | 'team' | 'mine',
@@ -1041,7 +1043,10 @@ export class LeaveRequestService {
     const now = new Date();
     const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
     if (f.status === 'Pending') and.push({ Status: { in: PENDING_STATUSES } });
-    else if (f.status === 'Consumed') and.push({ Status: 'Approved', EndDate: { lt: today } });
+    else if (f.status === 'Consumed') {
+      // Statut enregistre par le rattrapage quotidien, ou approuvee dont la fin est passee mais pas encore balayee.
+      and.push({ OR: [{ Status: 'Consumed' }, { Status: 'Approved', EndDate: { lt: today } }] });
+    }
     else if (f.status === 'Approved') and.push({ Status: 'Approved', EndDate: { gte: today } });
     else if (f.status) and.push({ Status: f.status });
     if (f.type) and.push({ LeaveTypeId: f.type });
@@ -1845,6 +1850,22 @@ export class LeaveRequestService {
         include: LEAVE_REQUEST_INCLUDE,
       });
     });
+  }
+
+  // Passe en "Consumed" tout conge approuve dont la derniere journee est passee
+  // (decision GDP du 11/12 : des la fin du conge, plus aucune action cote
+  // demandeur). Le solde a deja ete debite a l'approbation (il sert de
+  // reservation : sans cela un employe pourrait reposer les memes jours), rien
+  // ne bouge donc cote solde, seul le statut change. Rattrapage idempotent : on
+  // balaie TOUT ce qui est echu, jamais "ceux d'hier", car le processus peut
+  // avoir dormi (IIS). Rejouable sans effet.
+  async consumeEnded(now: Date = new Date()): Promise<number> {
+    const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    const { count } = await this.prisma.leaveRequest.updateMany({
+      where: { Status: 'Approved', IsDeleted: false, EndDate: { lt: today } },
+      data: { Status: 'Consumed' },
+    });
+    return count;
   }
 
   async cancel(id: string, requesterEmployeeId: string, canOverride: boolean) {

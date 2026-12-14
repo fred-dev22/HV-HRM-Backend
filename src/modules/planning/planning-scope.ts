@@ -16,7 +16,7 @@ export function resolvePlanningScope(permissions: ReadonlySet<string>): Planning
 
 // Statuts d'une demande de conge : confirmee (compte comme absence) ou en
 // attente de decision (affichee en pointille, jamais dans la vue publique).
-export const APPROVED_LIKE = ['Approved', 'Registered', 'Done', 'Regularized'];
+export const APPROVED_LIKE = ['Approved', 'Consumed', 'Registered', 'Done', 'Regularized'];
 export const PENDING_LIKE = ['Pending', 'InApprovalN1', 'InApprovalN2', 'InApprovalN3', 'InApprovalN4'];
 
 export const MAX_WINDOW_DAYS = 62;
