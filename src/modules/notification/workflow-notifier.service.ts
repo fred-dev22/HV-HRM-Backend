@@ -384,6 +384,17 @@ export class WorkflowNotifierService {
     ]);
   }
 
+  // Modification, raccourcissement ou annulation d'un conge valide par les RH
+  // (GDP, 11/12) : le beneficiaire et le createur sont toujours prevenus.
+  async notifyHrChange(ctx: WorkflowContext, title: string, message: string) {
+    this.broadcastChanged(ctx.kind);
+    const [beneficiary, creator] = await Promise.all([
+      this.resolvePerson(ctx.beneficiaryId),
+      this.resolvePerson(ctx.creatorId),
+    ]);
+    await this.notifyPeople([beneficiary, creator], { type: ctx.kind, title, message, href: hrefMine(ctx) });
+  }
+
   // Annulation : notifiee uniquement si quelqu'un d'autre que le beneficiaire
   // lui-meme a annule (typiquement un admin sur la demande d'un tiers) — un
   // auto-cancel n'a pas besoin de notifier son propre auteur.

@@ -24,6 +24,7 @@ export const PERMISSIONS: { Code: string; Label: string; Module: string }[] = [
   { Code: 'CONGE_VALIDER', Label: 'Valider / rejeter une demande de congé', Module: 'Congés' },
   { Code: 'CONGE_SUPPRIMER', Label: 'Supprimer définitivement une demande de congé', Module: 'Congés' },
   { Code: 'CONGE_CREER_POUR_AUTRE', Label: 'Créer une demande de congé pour un autre employé', Module: 'Congés' },
+  { Code: 'CONGE_MODIFIER_VALIDE', Label: 'Modifier ou annuler un congé déjà validé', Module: 'Congés' },
 
   { Code: 'MISSION_VOIR_EQUIPE', Label: "Voir les ordres de mission de son équipe", Module: 'Missions' },
   { Code: 'MISSION_VOIR_TOUT', Label: 'Voir tous les ordres de mission', Module: 'Missions' },
@@ -113,6 +114,8 @@ export const ADMIN_RH_PERMISSIONS = [
   'CONGE_VOIR_TOUT', 'MISSION_VOIR_TOUT', 'FRAIS_VOIR_TOUT',
   // Creer une demande au nom d'un autre employe : RH et DRH uniquement.
   'CONGE_CREER_POUR_AUTRE', 'MISSION_CREER_POUR_AUTRE', 'FRAIS_CREER_POUR_AUTRE',
+  // Modifier ou annuler un conge deja valide (GDP, 11/12) : RH et DRH uniquement.
+  'CONGE_MODIFIER_VALIDE',
   'EMPLOYE_VOIR_TOUT', 'EMPLOYE_CREER', 'EMPLOYE_MODIFIER', 'EMPLOYE_DESACTIVER', 'EMPLOYE_COMPTE_CREER',
   'ENTITE_VOIR', 'ENTITE_CREER', 'ENTITE_MODIFIER', 'ENTITE_SOUMETTRE',
   'CONFIG_CALENDRIER', 'CONFIG_JOURS_FERIES', 'CONFIG_TYPES_CONGE', 'CONFIG_CATEGORIES_EMPLOYE', 'CONFIG_FRAIS_MISSION', 'CONFIG_METIERS_POSTES',

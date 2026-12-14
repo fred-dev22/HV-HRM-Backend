@@ -19,6 +19,7 @@ import {
 } from '../../common/utils/approver-resolution.util';
 import { ApprovalPoolService } from '../approval-pool/approval-pool.service';
 import { LeaveTransactionService } from '../leave-transaction/leave-transaction.service';
+import { HrCancelLeaveRequestDto, HrModifyLeaveRequestDto } from './dto/hr-change-leave-request.dto';
 import {
   WorkflowNotifierService,
   WorkflowContext,
@@ -863,8 +864,18 @@ export class LeaveRequestService {
       orderBy: { StepOrder: 'asc' },
       include: DECISION_PRIMARY_INCLUDE,
     });
+    const history = await this.prisma.leaveRequestHistory.findMany({
+      where: { LeaveRequestId: id },
+      orderBy: { CreatedAt: 'asc' },
+      include: { actor: { select: { Id: true, FullName: true } } },
+    });
+    // Apres une modification des RH, la chaine de validation repart de zero : on
+    // n'affiche que les decisions de la validation en cours, les anciennes
+    // restent consultables via l'historique (avant / apres).
+    const lastRevalidation = [...history].reverse().find((h) => h.Action === 'Revalidation')?.CreatedAt;
+    const current = lastRevalidation ? decisions.filter((d) => d.CreatedAt >= lastRevalidation) : decisions;
     const withBalance = await this.attachBalanceFlag(leaveRequest);
-    return { ...withBalance, decisions: withOnBehalfOf(decisions) };
+    return { ...withBalance, decisions: withOnBehalfOf(current), history };
   }
 
   // "Mes demandes" inclut aussi les demandes que j'ai creees pour un autre
@@ -1868,6 +1879,299 @@ export class LeaveRequestService {
     return count;
   }
 
+
+  // ── Conge deja valide ou consomme : modification et annulation par les RH ──
+  // (GDP, 11/12). Le demandeur n'a plus aucune action ; seuls les RH (droit
+  // CONGE_MODIFIER_VALIDE) peuvent corriger, avec un motif obligatoire, et
+  // chaque action laisse une ligne dans LeaveRequestHistory. Les jours deja
+  // pris ne sont jamais rendus au solde sauf correction explicite (date d'effet
+  // anterieure) ; un changement de dates repasse par le valideur de l'employe.
+  private static readonly HR_CHANGEABLE = ['Approved', 'Consumed'];
+
+  private static iso(d: Date): string {
+    return d.toISOString().slice(0, 10);
+  }
+
+  private static utcToday(): Date {
+    const now = new Date();
+    return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  }
+
+  private assertHrChangeable(existing: { Status: string }) {
+    if (!LeaveRequestService.HR_CHANGEABLE.includes(existing.Status)) {
+      throw new BadRequestException(
+        'Seul un congé validé ou consommé peut être modifié ou annulé par les RH (statut actuel : ' + existing.Status + ')',
+      );
+    }
+  }
+
+  private requireMotif(motif?: string): string {
+    const text = (motif ?? '').trim();
+    if (text.length < 3) {
+      throw new BadRequestException('Le motif de la modification est obligatoire');
+    }
+    return text;
+  }
+
+  private snapshot(lr: {
+    StartDate: Date; StartPeriod: string; EndDate: Date; EndPeriod: string;
+    DaysCount: unknown; InterimEmployeeId?: string | null; Reason?: string | null; Status: string;
+  }): string {
+    return JSON.stringify({
+      start: LeaveRequestService.iso(lr.StartDate),
+      startPeriod: lr.StartPeriod,
+      end: LeaveRequestService.iso(lr.EndDate),
+      endPeriod: lr.EndPeriod,
+      days: Number(lr.DaysCount),
+      interimId: lr.InterimEmployeeId ?? null,
+      reason: (lr.Reason ?? '').slice(0, 200),
+      status: lr.Status,
+    });
+  }
+
+  private async daysBetween(
+    existing: { EmployeeId: string; leaveType: { CountWeekendAfterFriday: boolean; CountCalendarDays: boolean } },
+    start: Date, end: Date, startPeriod: string, endPeriod: string,
+  ): Promise<number> {
+    const employee = await this.prisma.employee.findUniqueOrThrow({ where: { Id: existing.EmployeeId } });
+    return Number(
+      await this.computeWorkingDays(
+        start, end, employee.OrganizationUnitId, employee.EmployeeCategoryId,
+        employee.IsExpatriate || existing.leaveType.CountWeekendAfterFriday === false,
+        startPeriod, endPeriod, existing.leaveType.CountCalendarDays,
+      ),
+    );
+  }
+
+  private async planHrCancel(
+    existing: Awaited<ReturnType<LeaveRequestService['findOneRaw']>>,
+    effectiveFrom?: string,
+  ) {
+    const today = LeaveRequestService.utcToday();
+    const from = effectiveFrom ? new Date(effectiveFrom) : today;
+    if (from.getTime() > existing.EndDate.getTime()) {
+      throw new BadRequestException('Aucun jour à annuler à partir de cette date : le congé se termine avant');
+    }
+    const total = Number(existing.DaysCount);
+    let kept = 0;
+    let newEnd: Date | null = null;
+    if (from.getTime() > existing.StartDate.getTime()) {
+      newEnd = new Date(from.getTime() - 86_400_000);
+      kept = await this.daysBetween(existing, existing.StartDate, newEnd, existing.StartPeriod, 'full');
+    }
+    const full = kept <= 0;
+    const restored = full ? total : Math.max(0, Math.round((total - kept) * 100) / 100);
+    const balanceBefore = await this.leaveTransactionService.getBalance(existing.EmployeeId, existing.LeaveTypeId);
+    return {
+      full, kept, restored, newEnd, today,
+      preview: {
+        action: full ? 'Cancelled' : 'Shortened',
+        totalDays: total,
+        keptDays: full ? 0 : kept,
+        restoredDays: restored,
+        effectiveFrom: LeaveRequestService.iso(from),
+        newEndDate: full || !newEnd ? null : LeaveRequestService.iso(newEnd),
+        balanceBefore: Number(balanceBefore),
+        balanceAfter: Number(balanceBefore) + restored,
+      },
+    };
+  }
+
+  async hrCancel(id: string, dto: HrCancelLeaveRequestDto, actorId: string) {
+    const existing = await this.findOneRaw(id);
+    this.assertHrChangeable(existing);
+    const plan = await this.planHrCancel(existing, dto.EffectiveFrom);
+    if (dto.Preview) return plan.preview;
+    const motif = this.requireMotif(dto.Motif);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const updated = await tx.leaveRequest.update({
+        where: { Id: id },
+        data: plan.full
+          ? { Status: 'Cancelled', CurrentApprovalStep: null, ModifiedBy: actorId, ModifiedAt: now }
+          : {
+              EndDate: plan.newEnd as Date,
+              EndPeriod: 'full',
+              DaysCount: plan.kept,
+              Status: (plan.newEnd as Date).getTime() < plan.today.getTime() ? 'Consumed' : 'Approved',
+              ModifiedBy: actorId,
+              ModifiedAt: now,
+            },
+        include: LEAVE_REQUEST_INCLUDE,
+      });
+      if (plan.restored > 0) {
+        await this.leaveTransactionService.adjustBalance(
+          existing.EmployeeId, existing.LeaveTypeId, plan.restored, 'Acquisition', actorId, id, tx,
+        );
+      }
+      await tx.leaveRequestHistory.create({
+        data: {
+          LeaveRequestId: id,
+          Action: plan.full ? 'Cancelled' : 'Shortened',
+          Reason: motif,
+          Before: this.snapshot(existing),
+          After: this.snapshot(updated),
+          DaysRestored: plan.restored,
+          ActorId: actorId,
+        },
+      });
+      return updated;
+    });
+    await this.notifier.notifyHrChange(
+      await this.toContext(existing),
+      plan.full ? 'Congé annulé par les RH' : 'Congé raccourci par les RH',
+      plan.full
+        ? `Votre congé (${plan.preview.totalDays} jour(s)) a été annulé par les RH. ${plan.restored} jour(s) rendu(s) à votre solde. Motif : ${motif}`
+        : `Votre congé a été raccourci par les RH : il se termine le ${plan.preview.newEndDate}. ${plan.restored} jour(s) rendu(s) à votre solde. Motif : ${motif}`,
+    );
+    return updated;
+  }
+
+  async hrModify(id: string, dto: HrModifyLeaveRequestDto, actorId: string) {
+    const existing = await this.findOneRaw(id);
+    this.assertHrChangeable(existing);
+
+    const start = dto.StartDate ? new Date(dto.StartDate) : existing.StartDate;
+    const end = dto.EndDate ? new Date(dto.EndDate) : existing.EndDate;
+    const startPeriod = dto.StartPeriod ?? existing.StartPeriod;
+    const endPeriod = dto.EndPeriod ?? existing.EndPeriod;
+    const interimId = dto.InterimEmployeeId === undefined ? existing.InterimEmployeeId : dto.InterimEmployeeId || null;
+    const reasonText = dto.Reason === undefined ? existing.Reason : dto.Reason;
+    if (end.getTime() < start.getTime()) {
+      throw new BadRequestException('La date de fin doit être postérieure à la date de début');
+    }
+
+    const datesChanged =
+      start.getTime() !== existing.StartDate.getTime() ||
+      end.getTime() !== existing.EndDate.getTime() ||
+      startPeriod !== existing.StartPeriod ||
+      endPeriod !== existing.EndPeriod;
+    const otherChanged = interimId !== existing.InterimEmployeeId || (reasonText ?? '') !== (existing.Reason ?? '');
+    if (!datesChanged && !otherChanged) {
+      throw new BadRequestException('Aucune modification à enregistrer');
+    }
+
+    const oldDays = Number(existing.DaysCount);
+    const newDays = datesChanged
+      ? await this.daysBetween(existing, start, end, startPeriod, endPeriod)
+      : oldDays;
+    if (datesChanged && newDays <= 0) {
+      throw new BadRequestException('La période sélectionnée ne contient aucun jour ouvré');
+    }
+
+    const balanceBefore = Number(await this.leaveTransactionService.getBalance(existing.EmployeeId, existing.LeaveTypeId));
+    if (datesChanged) {
+      const periods = { startPeriod, endPeriod };
+      await this.assertNoOverlap(existing.EmployeeId, start, end, existing.Id, undefined, periods);
+      if (interimId) {
+        await this.assertNoOverlap(
+          interimId, start, end, undefined,
+          (code) => `L'intérimaire désigné est lui-même absent sur cette période (${code})`,
+          periods,
+        );
+      }
+      const lt = existing.leaveType;
+      if (lt.BlockIfInsufficientBalance !== false && Number(lt.DaysPerYear) > 0 && balanceBefore + oldDays < newDays) {
+        throw new BadRequestException(
+          `Solde insuffisant : ${balanceBefore + oldDays} jour(s) disponible(s) une fois l'ancien congé rendu, pour ${newDays} jour(s) demandé(s)`,
+        );
+      }
+    }
+
+    const preview = {
+      action: datesChanged ? 'Revalidation' : 'Modified',
+      needsRevalidation: datesChanged,
+      oldDays,
+      newDays,
+      balanceBefore,
+      balanceAfter: datesChanged ? balanceBefore + oldDays : balanceBefore,
+      balanceAfterApproval: datesChanged ? balanceBefore + oldDays - newDays : balanceBefore,
+    };
+    if (dto.Preview) return preview;
+    const motif = this.requireMotif(dto.Motif);
+
+    if (!datesChanged) {
+      return this.prisma.$transaction(async (tx) => {
+        const updated = await tx.leaveRequest.update({
+          where: { Id: id },
+          data: { Reason: reasonText, InterimEmployeeId: interimId, ModifiedBy: actorId, ModifiedAt: new Date() },
+          include: LEAVE_REQUEST_INCLUDE,
+        });
+        await tx.leaveRequestHistory.create({
+          data: {
+            LeaveRequestId: id, Action: 'Modified', Reason: motif,
+            Before: this.snapshot(existing), After: this.snapshot(updated), DaysRestored: 0, ActorId: actorId,
+          },
+        });
+        return updated;
+      });
+    }
+
+    // Dates changees : l'ancien debit est rendu, le conge repart en validation
+    // chez le valideur de l'employe, et le nouveau debit n'a lieu qu'a
+    // l'approbation (voir approve / routeToApproval).
+    const historyId = await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.leaveRequest.update({
+        where: { Id: id },
+        data: {
+          StartDate: start, StartPeriod: startPeriod, EndDate: end, EndPeriod: endPeriod,
+          DaysCount: newDays, Reason: reasonText, InterimEmployeeId: interimId,
+          Status: 'Draft', ApprovalPoolId: null, CurrentApprovalStep: null, RejectionReason: null,
+          ModifiedBy: actorId, ModifiedAt: new Date(),
+        },
+      });
+      if (oldDays > 0) {
+        await this.leaveTransactionService.adjustBalance(
+          existing.EmployeeId, existing.LeaveTypeId, oldDays, 'Acquisition', actorId, id, tx,
+        );
+      }
+      const row = await tx.leaveRequestHistory.create({
+        data: {
+          LeaveRequestId: id, Action: 'Revalidation', Reason: motif,
+          Before: this.snapshot(existing), After: this.snapshot({ ...changed, Status: 'InApproval' }),
+          DaysRestored: oldDays, ActorId: actorId,
+        },
+      });
+      return row.Id;
+    });
+
+    try {
+      const fresh = await this.findOneRaw(id);
+      const employee = await this.prisma.employee.findUniqueOrThrow({ where: { Id: existing.EmployeeId } });
+      const updated = await this.routeToApproval(fresh, employee, fresh.leaveType, actorId);
+      await this.notifier.notifyHrChange(
+        await this.toContext(fresh),
+        'Congé modifié par les RH',
+        `Les dates de votre congé ont été modifiées par les RH (${LeaveRequestService.iso(start)} au ${LeaveRequestService.iso(end)}, ${newDays} jour(s)). La modification doit être validée par votre valideur. Motif : ${motif}`,
+      );
+      return updated;
+    } catch (err) {
+      // Aucun valideur utilisable : on remet le conge tel qu'il etait et on
+      // redebite, la modification n'a pas eu lieu.
+      await this.prisma.$transaction(async (tx) => {
+        await tx.leaveRequest.update({
+          where: { Id: id },
+          data: {
+            StartDate: existing.StartDate, StartPeriod: existing.StartPeriod,
+            EndDate: existing.EndDate, EndPeriod: existing.EndPeriod,
+            DaysCount: existing.DaysCount, Reason: existing.Reason, InterimEmployeeId: existing.InterimEmployeeId,
+            Status: existing.Status, ApprovalPoolId: existing.ApprovalPoolId,
+            CurrentApprovalStep: existing.CurrentApprovalStep, RejectionReason: existing.RejectionReason,
+            ModifiedBy: existing.ModifiedBy, ModifiedAt: existing.ModifiedAt,
+          },
+        });
+        if (oldDays > 0) {
+          await this.leaveTransactionService.adjustBalance(
+            existing.EmployeeId, existing.LeaveTypeId, oldDays, 'Consumption', actorId, id, tx,
+          );
+        }
+        await tx.leaveRequestHistory.delete({ where: { Id: historyId } });
+      });
+      throw err;
+    }
+  }
+
   async cancel(id: string, requesterEmployeeId: string, canOverride: boolean) {
     const existing = await this.findOneRaw(id);
     const isSelf =
@@ -1890,17 +2194,24 @@ export class LeaveRequestService {
       'InApprovalN3',
       'InApprovalN4',
     ];
+    // Un conge valide ou consomme ne s'annule plus ici (GDP, 11/12) : les RH
+    // passent par hrCancel, qui garde la trace et rend au solde les seuls jours
+    // non pris. Reste annulable ici pour un tiers : le workflow medical.
+    if (existing.Status === 'Approved' || existing.Status === 'Consumed') {
+      throw new BadRequestException(
+        'Un congé validé ne s\'annule plus depuis ce bouton : demandez aux RH, qui l\'annuleront avec le détail des jours rendus au solde',
+      );
+    }
     const cancellable = isSelf
       ? SELF_CANCELLABLE
-      : [...SELF_CANCELLABLE, 'Approved', 'Registered'];
+      : [...SELF_CANCELLABLE, 'Registered'];
     if (!cancellable.includes(existing.Status)) {
       throw new BadRequestException(
         `Une demande au statut "${existing.Status}" ne peut plus être annulée`,
       );
     }
 
-    const balanceWasDebited =
-      existing.Status === 'Approved' || existing.Status === 'Registered';
+    const balanceWasDebited = existing.Status === 'Registered';
 
     const updated = await this.prisma.$transaction(async (tx) => {
       // Cloture les decisions encore en attente pour invalider les liens email

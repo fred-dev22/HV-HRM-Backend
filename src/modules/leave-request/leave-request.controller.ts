@@ -3,6 +3,7 @@ import { LeaveRequestService } from './leave-request.service';
 import { CreateLeaveRequestDto } from './dto/create-leave-request.dto';
 import { UpdateLeaveRequestDto } from './dto/update-leave-request.dto';
 import { DecideLeaveRequestDto } from './dto/decide-leave-request.dto';
+import { HrCancelLeaveRequestDto, HrModifyLeaveRequestDto } from './dto/hr-change-leave-request.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { CurrentPermissions } from '../../common/decorators/current-permissions.decorator';
@@ -168,6 +169,28 @@ export class LeaveRequestController {
     @CurrentPermissions() permissions: Set<string>,
   ) {
     return this.service.cancel(id, employeeId, permissions.has('CONGE_VOIR_TOUT'));
+  }
+
+  // Conge deja valide ou consomme : seuls les RH (droit dedie), motif obligatoire,
+  // trace dans l'historique. Preview:true calcule l'effet sur le solde sans rien changer.
+  @Post(':id/hr-cancel')
+  @RequirePermission('CONGE_MODIFIER_VALIDE')
+  hrCancel(
+    @Param('id') id: string,
+    @Body() dto: HrCancelLeaveRequestDto,
+    @CurrentUser('employeeId') employeeId: string,
+  ) {
+    return this.service.hrCancel(id, dto, employeeId);
+  }
+
+  @Post(':id/hr-modify')
+  @RequirePermission('CONGE_MODIFIER_VALIDE')
+  hrModify(
+    @Param('id') id: string,
+    @Body() dto: HrModifyLeaveRequestDto,
+    @CurrentUser('employeeId') employeeId: string,
+  ) {
+    return this.service.hrModify(id, dto, employeeId);
   }
 
   @Patch(':id/mark-done')
