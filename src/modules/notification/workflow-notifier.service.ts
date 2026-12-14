@@ -384,6 +384,23 @@ export class WorkflowNotifierService {
     ]);
   }
 
+  // Demande d'un employe aux RH (modifier ou annuler son conge valide) : tous
+  // les titulaires du droit CONGE_MODIFIER_VALIDE sont prevenus.
+  async notifyHrChangeRequested(ctx: WorkflowContext, kind: 'Modify' | 'Cancel', message: string) {
+    const who = (await this.resolvePerson(ctx.beneficiaryId)).name;
+    await this.notifications.notifyEmployeesWithPermission(
+      'CONGE_MODIFIER_VALIDE',
+      {
+        type: ctx.kind,
+        title: kind === 'Cancel' ? "Demande d'annulation de congé" : 'Demande de modification de congé',
+        message: `${who} demande ${kind === 'Cancel' ? "l'annulation" : 'la modification'} de son congé (${ctx.summary}) : ${message}`,
+        href: `/hr/absences?open=${ctx.id}`,
+      },
+      ctx.beneficiaryId,
+    );
+    this.broadcastChanged(ctx.kind);
+  }
+
   // Modification, raccourcissement ou annulation d'un conge valide par les RH
   // (GDP, 11/12) : le beneficiaire et le createur sont toujours prevenus.
   async notifyHrChange(ctx: WorkflowContext, title: string, message: string) {

@@ -311,6 +311,8 @@ model Employee {
   leaveRequestsCreated   LeaveRequest[] @relation("LeaveRequestCreatedBy")
   leaveRequestsModified  LeaveRequest[] @relation("LeaveRequestModifiedBy")
   leaveHistoryActions    LeaveRequestHistory[] @relation("LeaveHistoryActor")
+  leaveChangesRequested  LeaveChangeRequest[]  @relation("LeaveChangeRequester")
+  leaveChangesResolved   LeaveChangeRequest[]  @relation("LeaveChangeResolver")
 
   leaveBalances EmployeeLeaveBalance[]
 
@@ -1042,10 +1044,36 @@ model LeaveRequest {
 
   leaveTransactions LeaveTransaction[]
   history           LeaveRequestHistory[]
+  changeRequests    LeaveChangeRequest[]
 
   @@index([EmployeeId])
   @@index([LeaveTypeId])
   @@index([ApprovalPoolId])
+}
+
+/// Demande d'un employe aux RH pour modifier ou annuler son conge deja valide
+/// ou consomme (GDP, 11/12) : l'employe n'a aucune action directe, il demande.
+/// Passe a Done quand les RH agissent sur le conge, ou a Declined s'ils refusent.
+model LeaveChangeRequest {
+  Id             String    @id @default(uuid()) @db.UniqueIdentifier
+  LeaveRequestId String    @db.UniqueIdentifier
+  // Kind: Modify | Cancel
+  Kind           String    @db.NVarChar(10)
+  Message        String    @db.NVarChar(500)
+  // Status: Pending | Done | Declined
+  Status         String    @default("Pending") @db.NVarChar(10)
+  RequestedBy    String    @db.UniqueIdentifier
+  CreatedAt      DateTime  @default(now()) @db.DateTime2
+  ResolvedBy     String?   @db.UniqueIdentifier
+  ResolvedAt     DateTime? @db.DateTime2
+  ResolutionNote String?   @db.NVarChar(500)
+
+  leaveRequest LeaveRequest @relation(fields: [LeaveRequestId], references: [Id], onDelete: NoAction, onUpdate: NoAction)
+  requester    Employee     @relation("LeaveChangeRequester", fields: [RequestedBy], references: [Id], onDelete: NoAction, onUpdate: NoAction)
+  resolver     Employee?    @relation("LeaveChangeResolver", fields: [ResolvedBy], references: [Id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([LeaveRequestId])
+  @@index([Status])
 }
 
 /// Trace de ce que les RH font sur un conge DEJA valide ou consomme (decision

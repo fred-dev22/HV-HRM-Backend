@@ -57,3 +57,20 @@ export class HrModifyLeaveRequestDto {
   @IsBoolean()
   Preview?: boolean;
 }
+
+// L'employe demande aux RH de modifier ou d'annuler son conge deja valide.
+export class RequestLeaveChangeDto {
+  @IsIn(['Modify', 'Cancel'])
+  Kind: 'Modify' | 'Cancel';
+
+  @IsString()
+  @MaxLength(500)
+  Message: string;
+}
+
+// Les RH refusent une demande de l'employe (la note lui est notifiee).
+export class DeclineLeaveChangeDto {
+  @IsString()
+  @MaxLength(500)
+  Note: string;
+}
