@@ -13,18 +13,25 @@ describe('LeaveRequestService : conge valide, action des RH', () => {
       leaveRequest: { update: jest.fn().mockImplementation(async ({ data }) => ({ ...base(), ...data })) },
       leaveRequestHistory: history,
     };
+    const changeRequests = {
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockImplementation(async ({ data }) => ({ Id: 'r1', Status: 'Pending', ...data })),
+      update: jest.fn(),
+    };
     const prisma = {
+      leaveChangeRequest: changeRequests,
       employee: { findUniqueOrThrow: jest.fn().mockResolvedValue({ OrganizationUnitId: 'u', EmployeeCategoryId: null, IsExpatriate: false }) },
       $transaction: jest.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
     };
     const adjustBalance = jest.fn();
     const getBalance = jest.fn().mockResolvedValue(10);
-    const notifier = { notifyHrChange: jest.fn() };
+    const notifier = { notifyHrChange: jest.fn(), notifyHrChangeRequested: jest.fn() };
     const service = new LeaveRequestService(prisma as any, {} as any, { adjustBalance, getBalance } as any, notifier as any, {} as any);
     const lr = { ...base(), ...over };
     jest.spyOn(service as any, 'findOneRaw').mockResolvedValue(lr);
     jest.spyOn(service as any, 'toContext').mockResolvedValue({});
-    return { service, tx, adjustBalance, notifier, history, prisma };
+    return { service, tx, adjustBalance, notifier, history, prisma, changeRequests };
   }
 
   function base() {
@@ -129,5 +136,53 @@ describe('LeaveRequestService : conge valide, action des RH', () => {
     jest.spyOn(service as any, 'daysBetween').mockResolvedValue(30);
     jest.spyOn(service as any, 'assertNoOverlap').mockResolvedValue(undefined);
     await expect(service.hrModify(ID, { EndDate: '2027-01-30', Motif: 'x y z' }, RH)).rejects.toThrow('Solde insuffisant');
+  });
+
+  // ── Lot 4 : demande de l'employé aux RH ─────────────────────────────────
+  it('l\'employé demande aux RH : la demande est enregistrée et les RH sont prévenus', async () => {
+    const { service, changeRequests, notifier } = build();
+    const out: any = await service.requestChange(ID, { Kind: 'Cancel', Message: 'Je reviens plus tôt' }, EMP);
+    expect(changeRequests.create).toHaveBeenCalledWith({
+      data: { LeaveRequestId: ID, Kind: 'Cancel', Message: 'Je reviens plus tôt', RequestedBy: EMP },
+    });
+    expect(notifier.notifyHrChangeRequested).toHaveBeenCalledWith(expect.anything(), 'Cancel', 'Je reviens plus tôt');
+    expect(out.Status).toBe('Pending');
+  });
+
+  it('refuse la demande d\'un autre employé que le bénéficiaire ou le créateur', async () => {
+    const { service } = build({ CreatedBy: 'autre' });
+    await expect(service.requestChange(ID, { Kind: 'Modify', Message: 'décaler' }, 'intrus')).rejects.toThrow('propres congés');
+  });
+
+  it('refuse une seconde demande tant que la première est en attente', async () => {
+    const { service, changeRequests } = build();
+    changeRequests.findFirst.mockResolvedValue({ Id: 'r0' });
+    await expect(service.requestChange(ID, { Kind: 'Modify', Message: 'décaler' }, EMP)).rejects.toThrow('déjà en attente');
+  });
+
+  it('refuse la demande sur un congé encore en validation (il se modifie autrement)', async () => {
+    const { service } = build({ Status: 'InApprovalN1' });
+    await expect(service.requestChange(ID, { Kind: 'Modify', Message: 'décaler' }, EMP)).rejects.toThrow(BadRequestException);
+  });
+
+  it('l\'action des RH clôt la demande en attente', async () => {
+    const { service, changeRequests } = build();
+    await service.hrModify(ID, { Motif: 'précision', Reason: 'Mariage' }, RH);
+    expect(changeRequests.updateMany).toHaveBeenCalledWith({
+      where: { LeaveRequestId: ID, Status: 'Pending' },
+      data: expect.objectContaining({ Status: 'Done', ResolvedBy: RH }),
+    });
+  });
+
+  it('refuser une demande exige un motif et prévient l\'employé', async () => {
+    const { service, changeRequests, notifier } = build();
+    changeRequests.findFirst.mockResolvedValue({ Id: 'r1', LeaveRequestId: ID, Status: 'Pending', Kind: 'Cancel' });
+    await expect(service.declineChangeRequest(ID, 'r1', { Note: '' }, RH)).rejects.toThrow('motif');
+    await service.declineChangeRequest(ID, 'r1', { Note: 'Le congé est déjà consommé' }, RH);
+    expect(changeRequests.update).toHaveBeenCalledWith({
+      where: { Id: 'r1' },
+      data: expect.objectContaining({ Status: 'Declined', ResolutionNote: 'Le congé est déjà consommé' }),
+    });
+    expect(notifier.notifyHrChange).toHaveBeenCalledWith(expect.anything(), 'Demande de modification refusée', expect.stringContaining('annulation'));
   });
 });

@@ -19,7 +19,12 @@ import {
 } from '../../common/utils/approver-resolution.util';
 import { ApprovalPoolService } from '../approval-pool/approval-pool.service';
 import { LeaveTransactionService } from '../leave-transaction/leave-transaction.service';
-import { HrCancelLeaveRequestDto, HrModifyLeaveRequestDto } from './dto/hr-change-leave-request.dto';
+import {
+  DeclineLeaveChangeDto,
+  HrCancelLeaveRequestDto,
+  HrModifyLeaveRequestDto,
+  RequestLeaveChangeDto,
+} from './dto/hr-change-leave-request.dto';
 import {
   WorkflowNotifierService,
   WorkflowContext,
@@ -875,7 +880,12 @@ export class LeaveRequestService {
     const lastRevalidation = [...history].reverse().find((h) => h.Action === 'Revalidation')?.CreatedAt;
     const current = lastRevalidation ? decisions.filter((d) => d.CreatedAt >= lastRevalidation) : decisions;
     const withBalance = await this.attachBalanceFlag(leaveRequest);
-    return { ...withBalance, decisions: withOnBehalfOf(current), history };
+    const changeRequests = await this.prisma.leaveChangeRequest.findMany({
+      where: { LeaveRequestId: id },
+      orderBy: { CreatedAt: 'asc' },
+      include: { requester: { select: { Id: true, FullName: true } } },
+    });
+    return { ...withBalance, decisions: withOnBehalfOf(current), history, changeRequests };
   }
 
   // "Mes demandes" inclut aussi les demandes que j'ai creees pour un autre
@@ -2018,6 +2028,7 @@ export class LeaveRequestService {
       });
       return updated;
     });
+    await this.resolveChangeRequests(id, 'Done', actorId);
     await this.notifier.notifyHrChange(
       await this.toContext(existing),
       plan.full ? 'Congé annulé par les RH' : 'Congé raccourci par les RH',
@@ -2092,7 +2103,7 @@ export class LeaveRequestService {
     const motif = this.requireMotif(dto.Motif);
 
     if (!datesChanged) {
-      return this.prisma.$transaction(async (tx) => {
+      const direct = await this.prisma.$transaction(async (tx) => {
         const updated = await tx.leaveRequest.update({
           where: { Id: id },
           data: { Reason: reasonText, InterimEmployeeId: interimId, ModifiedBy: actorId, ModifiedAt: new Date() },
@@ -2106,6 +2117,8 @@ export class LeaveRequestService {
         });
         return updated;
       });
+      await this.resolveChangeRequests(id, 'Done', actorId);
+      return direct;
     }
 
     // Dates changees : l'ancien debit est rendu, le conge repart en validation
@@ -2140,6 +2153,7 @@ export class LeaveRequestService {
       const fresh = await this.findOneRaw(id);
       const employee = await this.prisma.employee.findUniqueOrThrow({ where: { Id: existing.EmployeeId } });
       const updated = await this.routeToApproval(fresh, employee, fresh.leaveType, actorId);
+      await this.resolveChangeRequests(id, 'Done', actorId);
       await this.notifier.notifyHrChange(
         await this.toContext(fresh),
         'Congé modifié par les RH',
@@ -2170,6 +2184,64 @@ export class LeaveRequestService {
       });
       throw err;
     }
+  }
+
+
+  // ── Demande de l'employe aux RH (lot 4) ─────────────────────────────────
+  // L'employe n'agit pas lui-meme sur un conge valide ou consomme : il demande
+  // aux RH, qui sont prevenus. La demande passe a "Done" quand les RH agissent
+  // sur le conge (hrCancel / hrModify) ou a "Declined" s'ils la refusent.
+
+  private async resolveChangeRequests(leaveRequestId: string, status: 'Done' | 'Declined', actorId: string, note?: string) {
+    await this.prisma.leaveChangeRequest.updateMany({
+      where: { LeaveRequestId: leaveRequestId, Status: 'Pending' },
+      data: { Status: status, ResolvedBy: actorId, ResolvedAt: new Date(), ResolutionNote: note ?? null },
+    });
+  }
+
+  async requestChange(id: string, dto: RequestLeaveChangeDto, requesterId: string) {
+    const existing = await this.findOneRaw(id);
+    if (existing.EmployeeId !== requesterId && existing.CreatedBy !== requesterId) {
+      throw new ForbiddenException('Vous ne pouvez faire cette demande que pour vos propres congés');
+    }
+    this.assertHrChangeable(existing);
+    const message = (dto.Message ?? '').trim();
+    if (message.length < 3) {
+      throw new BadRequestException('Expliquez en quelques mots ce que vous souhaitez changer');
+    }
+    const pending = await this.prisma.leaveChangeRequest.findFirst({
+      where: { LeaveRequestId: id, Status: 'Pending' },
+    });
+    if (pending) {
+      throw new BadRequestException('Une demande est déjà en attente auprès des RH pour ce congé');
+    }
+    const created = await this.prisma.leaveChangeRequest.create({
+      data: { LeaveRequestId: id, Kind: dto.Kind, Message: message, RequestedBy: requesterId },
+    });
+    await this.notifier.notifyHrChangeRequested(await this.toContext(existing), dto.Kind, message);
+    return created;
+  }
+
+  async declineChangeRequest(id: string, requestId: string, dto: DeclineLeaveChangeDto, actorId: string) {
+    const existing = await this.findOneRaw(id);
+    const request = await this.prisma.leaveChangeRequest.findFirst({
+      where: { Id: requestId, LeaveRequestId: id },
+    });
+    if (!request) throw new NotFoundException('Demande introuvable');
+    if (request.Status !== 'Pending') {
+      throw new BadRequestException('Cette demande a déjà été traitée');
+    }
+    const note = this.requireMotif(dto.Note);
+    await this.prisma.leaveChangeRequest.update({
+      where: { Id: requestId },
+      data: { Status: 'Declined', ResolvedBy: actorId, ResolvedAt: new Date(), ResolutionNote: note },
+    });
+    await this.notifier.notifyHrChange(
+      await this.toContext(existing),
+      'Demande de modification refusée',
+      `Les RH n'ont pas donné suite à votre demande de ${request.Kind === 'Cancel' ? 'annulation' : 'modification'} de congé. Motif : ${note}`,
+    );
+    return { ...request, Status: 'Declined', ResolutionNote: note };
   }
 
   async cancel(id: string, requesterEmployeeId: string, canOverride: boolean) {

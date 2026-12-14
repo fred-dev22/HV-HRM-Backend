@@ -3,7 +3,12 @@ import { LeaveRequestService } from './leave-request.service';
 import { CreateLeaveRequestDto } from './dto/create-leave-request.dto';
 import { UpdateLeaveRequestDto } from './dto/update-leave-request.dto';
 import { DecideLeaveRequestDto } from './dto/decide-leave-request.dto';
-import { HrCancelLeaveRequestDto, HrModifyLeaveRequestDto } from './dto/hr-change-leave-request.dto';
+import {
+  DeclineLeaveChangeDto,
+  HrCancelLeaveRequestDto,
+  HrModifyLeaveRequestDto,
+  RequestLeaveChangeDto,
+} from './dto/hr-change-leave-request.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { CurrentPermissions } from '../../common/decorators/current-permissions.decorator';
@@ -191,6 +196,28 @@ export class LeaveRequestController {
     @CurrentUser('employeeId') employeeId: string,
   ) {
     return this.service.hrModify(id, dto, employeeId);
+  }
+
+  // L'employe demande aux RH de modifier ou d'annuler son conge valide : pas de
+  // permission, le service verifie qu'il s'agit bien de son conge.
+  @Post(':id/change-request')
+  requestChange(
+    @Param('id') id: string,
+    @Body() dto: RequestLeaveChangeDto,
+    @CurrentUser('employeeId') employeeId: string,
+  ) {
+    return this.service.requestChange(id, dto, employeeId);
+  }
+
+  @Patch(':id/change-request/:requestId/decline')
+  @RequirePermission('CONGE_MODIFIER_VALIDE')
+  declineChangeRequest(
+    @Param('id') id: string,
+    @Param('requestId') requestId: string,
+    @Body() dto: DeclineLeaveChangeDto,
+    @CurrentUser('employeeId') employeeId: string,
+  ) {
+    return this.service.declineChangeRequest(id, requestId, dto, employeeId);
   }
 
   @Patch(':id/mark-done')
