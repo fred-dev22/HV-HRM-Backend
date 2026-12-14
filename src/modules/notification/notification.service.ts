@@ -39,6 +39,27 @@ export class NotificationService {
     return notification;
   }
 
+  // Previent les employes qui detiennent une permission (ex. la RH lors d'une demande
+  // de modification de conge), sauf l'auteur de l'action.
+  async notifyEmployeesWithPermission(
+    permissionCode: string,
+    input: Omit<CreateNotificationInput, 'employeeId'>,
+    exceptEmployeeId?: string,
+  ) {
+    const employees = await this.prisma.employee.findMany({
+      where: {
+        IsDeleted: false,
+        IsSystem: false,
+        Status: { not: 'Inactive' },
+        ...(exceptEmployeeId ? { Id: { not: exceptEmployeeId } } : {}),
+        user: { is: { IsActive: true, userPermissions: { some: { permission: { Code: permissionCode } } } } },
+      },
+      select: { Id: true },
+    });
+    for (const e of employees) await this.create({ ...input, employeeId: e.Id });
+    return employees.length;
+  }
+
   // Les plus recentes en premier, par pages : `take` (20 par defaut, 50 max) et
   // `before` (CreatedAt de la derniere notification deja chargee) pour la page
   // suivante.
