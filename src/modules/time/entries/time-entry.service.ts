@@ -126,7 +126,7 @@ function lineTimes(
 }
 
 // Statuts d'une demande de conge acquise (y compris les declarations medicales).
-const TAKEN_LEAVE_STATUSES = ['Approved', 'Registered', 'Done', 'Regularized'];
+const TAKEN_LEAVE_STATUSES = ['Approved', 'Consumed', 'Registered', 'Done', 'Regularized'];
 const frDate = (key: string) => key.split('-').reverse().join('/');
 
 // Pendant une saisie en lot, les notifications sont regroupees : une seule par
