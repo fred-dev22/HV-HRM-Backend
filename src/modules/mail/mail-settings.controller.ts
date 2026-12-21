@@ -56,7 +56,6 @@ export class MailSettingsController {
   async test(@Body() dto: SendTestMailDto) {
     const { config } = await this.settings.resolve();
     const sentAt = new Date().toLocaleString('fr-FR', {
-      timeZone: await this.companyTimezone(),
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -86,20 +85,5 @@ export class MailSettingsController {
       }),
     });
     return { ok: result.ok, error: result.error ?? null };
-  }
-
-  // Fuseau horaire de l'entreprise (Parametres de l'entreprise), pour afficher l'heure
-  // d'envoi comme l'utilisateur la vit ; repli si absent ou invalide.
-  private async companyTimezone(): Promise<string> {
-    const fallback = 'UTC';
-    try {
-      const row = await this.prisma.companySettings.findFirst({ select: { Timezone: true } });
-      const tz = row?.Timezone?.trim();
-      if (!tz) return fallback;
-      new Date().toLocaleString('fr-FR', { timeZone: tz });
-      return tz;
-    } catch {
-      return fallback;
-    }
   }
 }
