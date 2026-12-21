@@ -78,7 +78,7 @@ try {
 
 const errors = [];
 if (!p.name?.trim()) errors.push('"name" est obligatoire');
-for (const key of ['color', 'accent', 'background', 'tint']) {
+for (const key of ['color', 'accent', 'secondary', 'background', 'tint']) {
   if (p[key] && !/^#[0-9a-fA-F]{6}$/.test(p[key])) errors.push(`"${key}" doit etre au format #RRGGBB`);
 }
 const modules = Array.isArray(p.modules) ? p.modules.map((m) => String(m).trim().toLowerCase()).filter(Boolean) : [];

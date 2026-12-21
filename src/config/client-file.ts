@@ -14,6 +14,7 @@ import { Logger } from '@nestjs/common';
 //                                        (defaut : "Productive 247 HRM", le nom du produit)
 //     "color": "#ef463b",                couleur principale
 //     "accent": "#7a1f1f",               couleur d'accent / alerte
+//     "secondary": "#3d9a46",            deuxieme couleur de la charte (optionnel) : repere de navigation, interrupteurs
 //     "background": "#fdeae8",           fond des pages (optionnel)
 //     "tint": "#fdeae8",                 surfaces claires : tableaux, selections (optionnel)
 //     "logo": "logo.png",                fichier du logo, dans ce dossier (optionnel)
@@ -38,6 +39,7 @@ export interface ClientFile {
   productName?: string;
   color?: string;
   accent?: string;
+  secondary?: string;
   background?: string;
   tint?: string;
   logo?: string;

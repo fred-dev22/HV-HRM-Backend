@@ -27,6 +27,7 @@ describe("marque de l'instance (brand/client.json)", () => {
       primaryColor: DEFAULT_PRIMARY_COLOR,
       accentColor: DEFAULT_ACCENT_COLOR,
       backgroundColor: null,
+      secondaryColor: null,
       tintColor: null,
       supportEmail: null,
     });
@@ -52,6 +53,7 @@ describe("marque de l'instance (brand/client.json)", () => {
       primaryColor: '#0057b8',
       accentColor: '#7a1f1f',
       backgroundColor: '#fdeae8',
+      secondaryColor: null,
       tintColor: '#fdeae8',
       supportEmail: 'rh@acme.test',
     });
