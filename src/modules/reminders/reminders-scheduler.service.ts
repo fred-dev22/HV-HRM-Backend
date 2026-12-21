@@ -11,6 +11,8 @@ import {
   leadBucketFor,
   reminderMessage,
   reminderTitle,
+  companyTimezone,
+  currentHourIn,
   todayDateOnly,
 } from './reminders.util';
 
@@ -42,10 +44,13 @@ export class RemindersSchedulerService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
-  @Cron(CronExpression.EVERY_DAY_AT_6AM)
+  // Toutes les heures, mais la passe n'a lieu qu'a 6 h dans le fuseau de l'entreprise
+  // (le fuseau se regle dans les preferences : une planification fixe ne peut pas le suivre).
+  @Cron(CronExpression.EVERY_HOUR)
   async handleDaily(): Promise<void> {
     // Module coupe pour ce client : aucune notification de rappel.
     if (!isModuleEnabled('deadlines')) return;
+    if (currentHourIn(await companyTimezone(this.prisma)) !== 6) return;
     await this.runOnce();
   }
 
@@ -58,7 +63,7 @@ export class RemindersSchedulerService {
     };
 
     try {
-      const today = todayDateOnly();
+      const today = todayDateOnly(await companyTimezone(this.prisma));
       const items = await this.reminders.collect(
         today,
         addDays(today, REMINDER_HORIZON_DAYS),
