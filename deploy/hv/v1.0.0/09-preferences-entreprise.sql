@@ -4,8 +4,8 @@
 --
 -- 1) Cinq colonnes sur CompanySettings, avec des valeurs d'origine qui ne changent rien
 --    a l'affichage actuel (francais, 0 decimale, virgule decimale, espace des milliers).
---    La devise reste la colonne Currency existante. La colonne Timezone est supprimee
---    (l'application suit l'heure du serveur de chaque client).
+--    La devise reste la colonne Currency existante. Le fuseau horaire (facultatif,
+--    non defini = heure du serveur) devient une colonne NULL, remise a NULL.
 -- 2) Droit CONFIG_PREFERENCES (Configurer les preferences de l'entreprise), donne aux
 --    categories Admin RH et Directeur RH et aux comptes deja crees dans ces categories.
 --    Les employes lisent ces preferences mais ne peuvent pas les modifier.
@@ -25,10 +25,14 @@ IF COL_LENGTH(N'dbo.CompanySettings', N'DecimalSeparator') IS NULL
 IF COL_LENGTH(N'dbo.CompanySettings', N'ThousandsSeparator') IS NULL
     ALTER TABLE [dbo].[CompanySettings] ADD [ThousandsSeparator] NVARCHAR(1) NOT NULL CONSTRAINT [CompanySettings_ThousandsSeparator_df] DEFAULT N' ';
 
--- Le fuseau horaire n'est plus un reglage de l'application : l'application est installee
--- chez chaque client et suit l'heure de son serveur. La colonne est supprimee.
-IF COL_LENGTH(N'dbo.CompanySettings', N'Timezone') IS NOT NULL
-    ALTER TABLE [dbo].[CompanySettings] DROP COLUMN [Timezone];
+-- Fuseau horaire : reglage facultatif des preferences. NULL = non defini, l'application
+-- suit l'heure du serveur sur lequel elle tourne. L'ancienne colonne (saisie a l'assistant de
+-- configuration, valeur choisie sans y penser) devient facultative et est remise a NULL.
+IF COL_LENGTH(N'dbo.CompanySettings', N'Timezone') IS NULL
+    ALTER TABLE [dbo].[CompanySettings] ADD [Timezone] NVARCHAR(50) NULL;
+ELSE
+    ALTER TABLE [dbo].[CompanySettings] ALTER COLUMN [Timezone] NVARCHAR(50) NULL;
+EXEC(N'UPDATE [dbo].[CompanySettings] SET [Timezone] = NULL');
 
 INSERT INTO [dbo].[Permission] ([Id], [Code], [Label], [Module])
 SELECT NEWID(), v.[Code], v.[Label], v.[Module]

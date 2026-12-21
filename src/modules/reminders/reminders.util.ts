@@ -53,18 +53,19 @@ export function startOfDayUtc(input: string | Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
-// Fuseau de l'entreprise (Parametres > Preferences). UTC tant qu'il n'est pas defini ou s'il est invalide.
+// Fuseau choisi dans Parametres > Preferences. Non defini (ou invalide) = undefined : l'application
+// suit alors l'heure du serveur sur lequel elle tourne.
 export async function companyTimezone(prisma: {
-  companySettings: { findFirst: (args: { select: { Timezone: true } }) => Promise<{ Timezone: string } | null> };
-}): Promise<string> {
+  companySettings: { findFirst: (args: { select: { Timezone: true } }) => Promise<{ Timezone: string | null } | null> };
+}): Promise<string | undefined> {
   try {
     const row = await prisma.companySettings.findFirst({ select: { Timezone: true } });
     const tz = row?.Timezone?.trim();
-    if (!tz) return 'UTC';
+    if (!tz) return undefined;
     new Intl.DateTimeFormat('en-CA', { timeZone: tz });
     return tz;
   } catch {
-    return 'UTC';
+    return undefined;
   }
 }
 

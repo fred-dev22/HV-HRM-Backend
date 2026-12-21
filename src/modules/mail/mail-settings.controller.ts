@@ -1,3 +1,4 @@
+import { companyTimezone } from '../reminders/reminders.util';
 import { Body, Controller, Delete, Get, Post, Put, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -56,6 +57,7 @@ export class MailSettingsController {
   async test(@Body() dto: SendTestMailDto) {
     const { config } = await this.settings.resolve();
     const sentAt = new Date().toLocaleString('fr-FR', {
+      timeZone: await companyTimezone(this.prisma),
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
