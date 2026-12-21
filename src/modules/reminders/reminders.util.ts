@@ -53,43 +53,13 @@ export function startOfDayUtc(input: string | Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
-// Fuseau de l'entreprise (Parametres > Preferences). UTC tant qu'il n'est pas defini ou s'il est invalide.
-export async function companyTimezone(prisma: {
-  companySettings: { findFirst: (args: { select: { Timezone: true } }) => Promise<{ Timezone: string } | null> };
-}): Promise<string> {
-  try {
-    const row = await prisma.companySettings.findFirst({ select: { Timezone: true } });
-    const tz = row?.Timezone?.trim();
-    if (!tz) return 'UTC';
-    new Intl.DateTimeFormat('en-CA', { timeZone: tz });
-    return tz;
-  } catch {
-    return 'UTC';
-  }
-}
-
-// Date et heure murales dans un fuseau donne (par defaut celui du serveur).
-function wallClock(timeZone?: string, now: Date = new Date()): { year: number; month: number; day: number; hour: number } {
-  if (!timeZone) {
-    return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate(), hour: now.getHours() };
-  }
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
-  }).formatToParts(now);
-  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
-  return { year: get('year'), month: get('month'), day: get('day'), hour: get('hour') };
-}
-
-// Heure (0-23) qu'il est maintenant dans le fuseau de l'entreprise.
-export function currentHourIn(timeZone?: string, now: Date = new Date()): number {
-  return wallClock(timeZone, now).hour;
-}
-
-// Aujourd'hui dans le fuseau de l'entreprise (celui du serveur si non precise), fige a
-// minuit UTC pour que toutes les comparaisons se fassent sur la meme reference.
-export function todayDateOnly(timeZone?: string, now: Date = new Date()): Date {
-  const { year, month, day } = wallClock(timeZone, now);
-  return new Date(Date.UTC(year, month - 1, day));
+// Aujourd'hui : composantes calendaires locales du serveur, figees a minuit
+// UTC pour que toutes les comparaisons se fassent sur la meme reference. La
+// zone de deploiement (Africa/Antananarivo, UTC+3, sans changement d'heure)
+// rend le risque de decalage d'un jour negligeable.
+export function todayDateOnly(): Date {
+  const now = new Date();
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 }
 
 export function addDays(base: Date, days: number): Date {
