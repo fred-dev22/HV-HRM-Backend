@@ -735,6 +735,9 @@ model CompanySettings {
 
   // Preferences d'affichage communes a toute l'entreprise (Parametres > Preferences),
   // modifiables avec le droit CONFIG_PREFERENCES. La devise est `Currency` plus haut.
+  // Fuseau horaire choisi (IANA, ex : Europe/Paris). Null = non defini : l'application suit l'heure du
+  // serveur sur lequel elle tourne.
+  Timezone           String? @db.NVarChar(50)
   Language           String @default("fr") @db.NVarChar(2)
   CurrencyPosition   String @default("after") @db.NVarChar(6)
   DecimalPlaces      Int    @default(0)
