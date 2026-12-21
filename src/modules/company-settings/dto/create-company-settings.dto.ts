@@ -22,11 +22,6 @@ export class CreateCompanySettingsDto {
   @MaxLength(3)
   Currency: string;
 
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(50)
-  Timezone: string;
-
   @IsIn(['WorkingDays', 'CalendarDays'])
   DayCountingRule: string;
 

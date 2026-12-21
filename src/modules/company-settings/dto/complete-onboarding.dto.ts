@@ -11,8 +11,4 @@ export class CompleteOnboardingDto {
   @MaxLength(3)
   Currency: string;
 
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(50)
-  Timezone: string;
 }
