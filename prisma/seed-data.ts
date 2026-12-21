@@ -57,6 +57,7 @@ export const PERMISSIONS: { Code: string; Label: string; Module: string }[] = [
 
   { Code: 'CATEGORIE_GERER', Label: 'Gérer les catégories et leurs permissions', Module: 'Administration' },
 
+  { Code: 'CONFIG_PREFERENCES', Label: "Configurer les préférences de l'entreprise (devise, langue, nombres)", Module: 'Configuration' },
   { Code: 'CONFIG_CALENDRIER', Label: 'Configurer le calendrier', Module: 'Configuration' },
   { Code: 'CONFIG_JOURS_FERIES', Label: 'Configurer les jours fériés', Module: 'Configuration' },
   { Code: 'CONFIG_TYPES_CONGE', Label: 'Configurer les types de congé', Module: 'Configuration' },
@@ -118,7 +119,7 @@ export const ADMIN_RH_PERMISSIONS = [
   'CONGE_MODIFIER_VALIDE',
   'EMPLOYE_VOIR_TOUT', 'EMPLOYE_CREER', 'EMPLOYE_MODIFIER', 'EMPLOYE_DESACTIVER', 'EMPLOYE_COMPTE_CREER',
   'ENTITE_VOIR', 'ENTITE_CREER', 'ENTITE_MODIFIER', 'ENTITE_SOUMETTRE',
-  'CONFIG_CALENDRIER', 'CONFIG_JOURS_FERIES', 'CONFIG_TYPES_CONGE', 'CONFIG_CATEGORIES_EMPLOYE', 'CONFIG_FRAIS_MISSION', 'CONFIG_METIERS_POSTES',
+  'CONFIG_PREFERENCES', 'CONFIG_CALENDRIER', 'CONFIG_JOURS_FERIES', 'CONFIG_TYPES_CONGE', 'CONFIG_CATEGORIES_EMPLOYE', 'CONFIG_FRAIS_MISSION', 'CONFIG_METIERS_POSTES',
   'RAPPORT_VOIR', 'RAPPORT_EXPORTER',
   // Le RH mene le recrutement de bout en bout.
   'RECRUTEMENT_ACCES',

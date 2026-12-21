@@ -16,6 +16,8 @@ export interface Brand {
   theme: string | null;
   primaryColor: string;
   accentColor: string;
+  // Deuxieme couleur de la charte (repere de navigation, interrupteurs) ; null = la couleur principale.
+  secondaryColor: string | null;
   // Fond des pages d'acces et de l'application ; null = gris neutre livre.
   backgroundColor: string | null;
   // Teinte des surfaces claires (en-tetes de tableau, selections) ; null = gris neutre.
@@ -56,7 +58,7 @@ function themeName(value: unknown): string | null {
   return v;
 }
 
-function color(file: ClientFile, key: 'color' | 'accent' | 'background' | 'tint'): string | null {
+function color(file: ClientFile, key: 'color' | 'accent' | 'secondary' | 'background' | 'tint'): string | null {
   const v = clean(file[key]);
   if (!v) return null;
   if (!HEX_COLOR.test(v)) {
@@ -75,6 +77,7 @@ export function loadBrand(file: ClientFile = readClientFile()): Brand {
     theme: themeName(file.theme),
     primaryColor: color(file, 'color') ?? DEFAULT_PRIMARY_COLOR,
     accentColor: color(file, 'accent') ?? DEFAULT_ACCENT_COLOR,
+    secondaryColor: color(file, 'secondary'),
     backgroundColor: color(file, 'background'),
     tintColor: color(file, 'tint'),
     supportEmail: clean(file.supportEmail),

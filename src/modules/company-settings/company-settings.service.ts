@@ -1,7 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateCompanySettingsDto } from './dto/create-company-settings.dto';
 import { UpdateCompanySettingsDto } from './dto/update-company-settings.dto';
+import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
 
 // CompanySettings is a singleton table per the data model ("une seule ligne,
@@ -35,6 +36,24 @@ export class CompanySettingsService {
       throw new NotFoundException(
         "Les paramètres de l'entreprise n'ont pas encore été initialisés : créez-les d'abord",
       );
+    }
+    return this.prisma.companySettings.update({
+      where: { Id: existing.Id },
+      data: { ...dto, ModifiedBy: modifiedBy, ModifiedAt: new Date() },
+    });
+  }
+
+  async updatePreferences(dto: UpdatePreferencesDto, modifiedBy: string) {
+    const existing = await this.prisma.companySettings.findFirst();
+    if (!existing) {
+      throw new NotFoundException(
+        "Les paramètres de l'entreprise n'ont pas encore été initialisés : terminez d'abord la configuration initiale",
+      );
+    }
+    const decimal = dto.DecimalSeparator ?? existing.DecimalSeparator;
+    const thousands = dto.ThousandsSeparator ?? existing.ThousandsSeparator;
+    if (thousands !== '' && thousands === decimal) {
+      throw new BadRequestException('Le séparateur des milliers doit différer du séparateur décimal');
     }
     return this.prisma.companySettings.update({
       where: { Id: existing.Id },

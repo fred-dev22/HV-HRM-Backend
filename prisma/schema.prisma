@@ -734,6 +734,15 @@ model CompanySettings {
   CalendarConfigScope      String? @db.NVarChar(20)
   CalendarConfigCategoryId String? @db.UniqueIdentifier
 
+  // Preferences d'affichage communes a toute l'entreprise (Parametres > Preferences),
+  // modifiables avec le droit CONFIG_PREFERENCES. La devise est `Currency` plus haut.
+  Language           String @default("fr") @db.NVarChar(2)
+  CurrencyPosition   String @default("after") @db.NVarChar(6)
+  DecimalPlaces      Int    @default(0)
+  DecimalSeparator   String @default(",") @db.NVarChar(1)
+  // Vide = aucun separateur des milliers.
+  ThousandsSeparator String @default(" ") @db.NVarChar(1)
+
   ModifiedBy String?   @db.UniqueIdentifier
   ModifiedAt DateTime? @db.DateTime2
 
