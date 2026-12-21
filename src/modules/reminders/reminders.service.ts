@@ -12,6 +12,7 @@ import {
   reminderLabel,
   ReminderItem,
   startOfDayUtc,
+  companyTimezone,
   todayDateOnly,
   toYmd,
 } from './reminders.util';
@@ -52,7 +53,7 @@ export class RemindersService {
   ): Promise<ReminderItem[]> {
     assertCanViewDeadlines(permissions);
 
-    const today = todayDateOnly();
+    const today = todayDateOnly(await companyTimezone(this.prisma));
     const from = dto.From ? startOfDayUtc(dto.From) : today;
     const to = dto.To ? startOfDayUtc(dto.To) : addDays(today, DEFAULT_WINDOW_DAYS);
 
@@ -86,7 +87,7 @@ export class RemindersService {
   // incluses. daysUntil est calcule par rapport a aujourd'hui (date serveur),
   // jamais par rapport a `from`.
   async collect(from: Date, to: Date, scope: RemindersScope): Promise<ReminderItem[]> {
-    const today = todayDateOnly();
+    const today = todayDateOnly(await companyTimezone(this.prisma));
     const winStart = startOfDayUtc(from);
     const winEnd = startOfDayUtc(to);
 
