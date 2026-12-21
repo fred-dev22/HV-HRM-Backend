@@ -7,6 +7,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "client:afrikedge": "node scripts/apply-brand.mjs --preset deploy/afrikedge/brand",
     "client:hv": "node scripts/apply-brand.mjs --preset deploy/hv/brand",
     "client:congelo": "node scripts/apply-brand.mjs --preset deploy/congelo/brand",
     "client:grt": "node scripts/apply-brand.mjs --preset deploy/grt/brand",
