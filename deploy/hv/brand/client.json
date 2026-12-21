@@ -13,6 +13,7 @@
     "competencies",
     "deadlines",
     "missions_expenses",
-    "time"
+    "time",
+    "payroll"
   ]
 }
