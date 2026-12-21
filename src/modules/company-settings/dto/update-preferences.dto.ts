@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 // Preferences d'affichage communes a toute l'entreprise : devise, langue, nombres.
 export class UpdatePreferencesDto {
@@ -6,6 +6,13 @@ export class UpdatePreferencesDto {
   @IsString()
   @Matches(/^[A-Z]{3}$/, { message: 'La devise doit être un code de 3 lettres majuscules (ex : EUR)' })
   Currency?: string;
+
+  // Fuseau horaire IANA (ex : Europe/Paris).
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/, { message: 'Fuseau horaire invalide (ex : Europe/Paris)' })
+  @MaxLength(50)
+  Timezone?: string;
 
   @IsOptional()
   @IsIn(['fr', 'en'])
