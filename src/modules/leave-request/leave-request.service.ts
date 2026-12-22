@@ -1051,7 +1051,7 @@ export class LeaveRequestService {
     scope: 'all' | 'team' | 'mine',
     employeeId: string,
     q: ListQuery,
-    f: { status?: string; type?: string; from?: string; to?: string },
+    f: { status?: string; type?: string; from?: string; to?: string; employeeId?: string },
   ) {
     const and: Record<string, unknown>[] = [{ IsDeleted: false }];
     if (scope === 'mine') {
@@ -1071,6 +1071,8 @@ export class LeaveRequestService {
     else if (f.status === 'Approved') and.push({ Status: 'Approved', EndDate: { gte: today } });
     else if (f.status) and.push({ Status: f.status });
     if (f.type) and.push({ LeaveTypeId: f.type });
+    // Filtre par personne (retour GDP du 22/12) : les demandes dont l'employe est le beneficiaire.
+    if (f.employeeId && /^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$/.test(f.employeeId)) and.push({ EmployeeId: f.employeeId });
     if (f.from) and.push({ StartDate: { gte: new Date(f.from) } });
     if (f.to) and.push({ EndDate: { lte: new Date(f.to) } });
     if (q.search) {
@@ -2035,6 +2037,7 @@ export class LeaveRequestService {
       plan.full
         ? `Votre congé (${plan.preview.totalDays} jour(s)) a été annulé par les RH. ${plan.restored} jour(s) rendu(s) à votre solde. Motif : ${motif}`
         : `Votre congé a été raccourci par les RH : il se termine le ${plan.preview.newEndDate}. ${plan.restored} jour(s) rendu(s) à votre solde. Motif : ${motif}`,
+      actorId,
     );
     return updated;
   }
@@ -2157,7 +2160,8 @@ export class LeaveRequestService {
       await this.notifier.notifyHrChange(
         await this.toContext(fresh),
         'Congé modifié par les RH',
-        `Les dates de votre congé ont été modifiées par les RH (${LeaveRequestService.iso(start)} au ${LeaveRequestService.iso(end)}, ${newDays} jour(s)). La modification doit être validée par votre valideur. Motif : ${motif}`,
+        `Les dates de votre congé ont été modifiées par les RH (${formatDateFr(start)} au ${formatDateFr(end)}, ${newDays} jour(s)). La modification doit être validée par votre valideur. Motif : ${motif}`,
+        actorId,
       );
       return updated;
     } catch (err) {
@@ -2240,6 +2244,7 @@ export class LeaveRequestService {
       await this.toContext(existing),
       'Demande de modification refusée',
       `Les RH n'ont pas donné suite à votre demande de ${request.Kind === 'Cancel' ? 'annulation' : 'modification'} de congé. Motif : ${note}`,
+      actorId,
     );
     return { ...request, Status: 'Declined', ResolutionNote: note };
   }

@@ -403,13 +403,25 @@ export class WorkflowNotifierService {
 
   // Modification, raccourcissement ou annulation d'un conge valide par les RH
   // (GDP, 11/12) : le beneficiaire et le createur sont toujours prevenus.
-  async notifyHrChange(ctx: WorkflowContext, title: string, message: string) {
+  // Retour GDP du 22/12 : la notification ne disait ni de quel conge il s'agissait ni qui
+  // l'avait modifie, et aucun email n'etait envoye. Elle precise maintenant le conge et
+  // l'auteur, et part aussi par email.
+  async notifyHrChange(ctx: WorkflowContext, title: string, message: string, actorId?: string) {
     this.broadcastChanged(ctx.kind);
-    const [beneficiary, creator] = await Promise.all([
+    const [beneficiary, creator, actor] = await Promise.all([
       this.resolvePerson(ctx.beneficiaryId),
       this.resolvePerson(ctx.creatorId),
+      actorId ? this.resolvePerson(actorId).catch(() => null) : Promise.resolve(null),
     ]);
-    await this.notifyPeople([beneficiary, creator], { type: ctx.kind, title, message, href: hrefMine(ctx) });
+    const lead = /[.!?]$/.test(message.trim()) ? message.trim() : `${message.trim()}.`;
+    const full = `${lead} Concerné : ${ctx.summary}.${actor ? ` Fait par : ${actor.name}.` : ''}`;
+    const lower = title.toLowerCase();
+    const accent: EmailAccent = lower.includes('annul') || lower.includes('refus') ? 'danger' : 'warning';
+    const chipLabel = lower.includes('annul') ? 'Annulé par les RH' : lower.includes('raccourci') ? 'Raccourci par les RH' : lower.includes('refus') ? 'Demande refusée' : 'Modifié par les RH';
+    await Promise.all([
+      this.notifyPeople([beneficiary, creator], { type: ctx.kind, title, message: full, href: hrefMine(ctx) }),
+      this.emailPeople([beneficiary, creator], { subject: title, message: full, accent, chipLabel, ctx }),
+    ]);
   }
 
   // Annulation : notifiee uniquement si quelqu'un d'autre que le beneficiaire

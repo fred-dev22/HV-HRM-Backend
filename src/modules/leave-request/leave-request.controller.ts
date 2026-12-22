@@ -73,6 +73,7 @@ export class LeaveRequestController {
     @Query('type') type?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('employeeId') filterEmployeeId?: string,
   ) {
     if (scope === 'all' && !permissions.has('CONGE_VOIR_TOUT')) {
       throw new ForbiddenException("Vous n'avez pas la permission requise (CONGE_VOIR_TOUT) pour effectuer cette action");
@@ -85,7 +86,7 @@ export class LeaveRequestController {
       safeScope,
       employeeId,
       parseListQuery({ page, pageSize, search, sort, dir }),
-      { status, type, from, to },
+      { status, type, from, to, employeeId: filterEmployeeId },
     );
   }
 
