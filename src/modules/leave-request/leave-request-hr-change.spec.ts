@@ -183,6 +183,6 @@ describe('LeaveRequestService : conge valide, action des RH', () => {
       where: { Id: 'r1' },
       data: expect.objectContaining({ Status: 'Declined', ResolutionNote: 'Le congé est déjà consommé' }),
     });
-    expect(notifier.notifyHrChange).toHaveBeenCalledWith(expect.anything(), 'Demande de modification refusée', expect.stringContaining('annulation'));
+    expect(notifier.notifyHrChange).toHaveBeenCalledWith(expect.anything(), 'Demande de modification refusée', expect.stringContaining('annulation'), RH);
   });
 });
